@@ -172,10 +172,10 @@ qData-mdm separates the frontend and backend and organizes the code into modules
 
 ## Other open-source projects from Qiantong Tech
 
-- [qData](https://github.com/qiantongtech/qData) - A lightweight, easy-to-use, AI-native open-source data platform
-- [qOntology](https://github.com/qiantongtech/qOntology) - An open-source ontology engineering platform for business semantic modeling
-- [qKnow](https://github.com/qiantongtech/qKnow) - An open-source platform for building knowledge-enhanced AI agents
-- [qModel](https://github.com/qiantongtech/qModel) - An open-source model management platform for exposing existing algorithms as APIs
+- <a href="https://github.com/qiantongtech/qData" target="_blank" rel="noopener noreferrer">qData</a> - A lightweight, easy-to-use, AI-native open-source data platform
+- <a href="https://github.com/qiantongtech/qOntology" target="_blank" rel="noopener noreferrer">qOntology</a> - An open-source ontology engineering platform for business semantic modeling
+- <a href="https://github.com/qiantongtech/qKnow" target="_blank" rel="noopener noreferrer">qKnow</a> - An open-source platform for building knowledge-enhanced AI agents
+- <a href="https://github.com/qiantongtech/qModel" target="_blank" rel="noopener noreferrer">qModel</a> - An open-source model management platform for exposing existing algorithms as APIs
 
 ## QQ community
 
