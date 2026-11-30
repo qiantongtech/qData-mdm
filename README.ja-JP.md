@@ -170,6 +170,13 @@ qData-mdm は、ERP、CRM、SRM、WMS などで顧客・仕入先・品目のマ
 | API ドキュメントと動作確認 | Knife4j、OpenAPI |
 | 図表・可視化 | AntV X6、ECharts |
 
+## 千桐科技のその他のオープンソースプロジェクト
+
+- [qData](https://github.com/qiantongtech/qData) - 軽量で使いやすい、AI ネイティブのオープンソースデータ基盤
+- [qOntology](https://github.com/qiantongtech/qOntology) - 業務データの意味をモデル化するためのオープンソースのオントロジーエンジニアリングプラットフォーム
+- [qKnow](https://github.com/qiantongtech/qKnow) - 知識を活用する AI エージェントを構築するためのオープンソースプラットフォーム
+- [qModel](https://github.com/qiantongtech/qModel) - 既存のアルゴリズムを API として公開できるオープンソースのモデル管理プラットフォーム
+
 ## QQ コミュニティ
 
 最新情報の確認や技術サポート、利用者同士の情報交換にご利用ください。 👉 <a href="https://docs.qdata.tech/ja/discuss.html">qData 公式 QQ グループに参加</a>
