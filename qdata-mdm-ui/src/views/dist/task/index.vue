@@ -1,19 +1,25 @@
 <!--
-  Copyright © 2026-present Jiangsu Qiantong Technology Co., Ltd.
+  This file is part of qData-mdm.
 
-  This file is part of qData-mdm Master Data Platform (Open Source Edition).
+  Copyright (c) 2026-present Jiangsu Qiantong Technology Co., Ltd.
 
-  qData-mdm is licensed under Apache License 2.0 with additional qData-mdm terms.
-  You may use qData-mdm for commercial purposes, but you may not remove, hide,
-  modify, or replace the qData-mdm logo, copyright notices, license notices,
-  or attribution information without a separate commercial license.
+  Use, reproduction, modification, and distribution of this file are
+  subject to the terms of the LICENSE file in the project root directory.
 
-  White-label use, OEM distribution, rebranding, or presenting qData-mdm as
-  another product requires separate commercial authorization from
+  For both commercial and non-commercial use, you must comply with the
+  requirements in LICENSE to retain the qData-mdm logo, copyright notices,
+  license notices, and attribution information. Any removal, concealment,
+  obscuring, replacement, or modification of such marks or notices requires
+  a separate commercial license obtained in advance from
   Jiangsu Qiantong Technology Co., Ltd.
 
-  Business License: https://docs.qdata.tech/business/policy.html
-  See the LICENSE file in the project root for full license information.
+  When reproducing, modifying, or distributing this file or derivative
+  source code, you must retain this file header notice in its entirety.
+
+  This notice is a summary of the license terms. The LICENSE file governs
+  the specific rights and obligations.
+
+  Commercial licensing inquiries: https://docs.qdata.tech/business/policy.html
 -->
 
 <template>
@@ -112,14 +118,17 @@
             </div>
           </div>
         </template>
-        <template #schedule="{ row }">
-          <div class="flex-column flex-column-gap">
-            <div>{{ row.triggerType === 'MANUAL' ? '人工执行' : row.triggerType === 'SCHEDULED' ? '定时执行' : '-' }}</div>
-            <div v-if="row.triggerType === 'SCHEDULED'" class="flex-center" :title="formatExecutionSchedule(row)">
-              <el-icon class="mr5"><Clock /></el-icon><span class="text-ellipsis">{{ formatExecutionSchedule(row) }}</span>
-            </div>
-          </div>
-        </template>
+            <template #schedule="{ row }">
+                <div class="flex-column flex-column-gap">
+                    <div>
+                        {{ row.triggerType === 'MANUAL' ? '人工执行' : row.triggerType === 'SCHEDULED' ? '定时执行' : '-' }}
+                    </div>
+                    <div class="flex-center" :title="formatExecutionSchedule(row)">
+                        <el-icon class="mr5 schedule-clock"><Clock /></el-icon>
+                        <span class="text-ellipsis">{{ formatExecutionSchedule(row) }}</span>
+                    </div>
+                </div>
+            </template>
         <template #status="{ row }">
           <div class="task-status-switches">
             <div class="task-status-switches__item">
@@ -341,7 +350,7 @@
 
       { label: "归属位置", prop: "projectName", minWidth: 160, align: "left", headerAlign: "left", slot: "location" },
       { label: "分发类型 / 接收接口", prop: "dataMode", minWidth: 255, align: "left", headerAlign: "left", slot: "distribution" },
-      { label: "最近执行信息", prop: "lastRunTime", minWidth: 165, align: "left", headerAlign: "left", slot: "lastExecution", className: "last-execution-column", labelClassName: "last-execution-column" },
+      { label: "最近执行信息", prop: "lastRunTime", minWidth: 165, align: "left", headerAlign: "left", slot: "lastExecution", className: "last-execution-column", labelClassName: "last-execution-column", headerTooltip: "展示任务最近一次执行的状态、时间和耗时。", showHeaderTooltip: true },
       { label: "运行控制", prop: "status", minWidth: 165, align: "left", headerAlign: "left", slot: "status" },
       { label: "调度类型 / 周期", prop: "triggerType", minWidth: 165, align: "left", headerAlign: "left", slot: "schedule" },
       { label: "负责人", prop: "responsibleUserName", minWidth: 165, align: "left", headerAlign: "left", slot: "responsible" },
@@ -560,6 +569,11 @@
 </script>
 
 <style scoped>
+.schedule-clock {
+    flex-shrink: 0;
+    color: #3b82f6;
+}
+
 :deep(.last-execution-column .cell) {
   padding-left: 20px;
 }
