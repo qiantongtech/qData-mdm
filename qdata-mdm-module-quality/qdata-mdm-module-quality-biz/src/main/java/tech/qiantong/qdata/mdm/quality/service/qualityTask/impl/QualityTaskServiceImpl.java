@@ -42,6 +42,7 @@ import tech.qiantong.qdata.mdm.quality.dal.dataobject.qualityTask.QualityTaskDO;
 import tech.qiantong.qdata.mdm.quality.dal.mapper.qualityTask.QualityTaskMapper;
 import tech.qiantong.qdata.mdm.quality.dal.dataobject.qualityTaskInstance.QualityTaskInstanceDO;
 import tech.qiantong.qdata.mdm.quality.dal.mapper.qualityTaskInstance.QualityTaskInstanceMapper;
+import tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants;
 import tech.qiantong.qdata.mdm.quality.service.qualityTask.IQualityTaskService;
 
 import javax.annotation.Resource;
@@ -60,7 +61,6 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(rollbackFor = Exception.class)
 public class QualityTaskServiceImpl  extends ServiceImpl<QualityTaskMapper,QualityTaskDO> implements IQualityTaskService {
-    private static final String ENABLED_STATUS = "1";
 
     @Resource
     private QualityTaskMapper qualityTaskMapper;
@@ -116,12 +116,12 @@ public class QualityTaskServiceImpl  extends ServiceImpl<QualityTaskMapper,Quali
     private int updateTask(QualityTaskDO task, UpdateWrapper<QualityTaskDO> update, boolean updatesConfiguration) {
         update.eq("id", task.getId());
         if (updatesConfiguration) {
-            update.and(status -> status.ne("status", ENABLED_STATUS).or().isNull("status"));
+            update.and(status -> status.ne("status", QualityIssueTaskConstants.ENABLED_STATUS).or().isNull("status"));
         }
         int updated = qualityTaskMapper.update(task, update);
         if (updatesConfiguration && updated == 0) {
             QualityTaskDO current = qualityTaskMapper.selectById(task.getId());
-            if (current != null && ENABLED_STATUS.equals(current.getStatus())) {
+            if (current != null && QualityIssueTaskConstants.ENABLED_STATUS.equals(current.getStatus())) {
                 throw new ServiceException("请先关闭质量任务再修改配置", HttpStatus.WARN);
             }
         }
