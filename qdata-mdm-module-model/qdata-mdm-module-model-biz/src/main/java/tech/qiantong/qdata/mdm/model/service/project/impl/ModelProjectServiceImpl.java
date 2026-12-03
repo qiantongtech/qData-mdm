@@ -144,7 +144,7 @@ public class ModelProjectServiceImpl extends ServiceImpl<ModelProjectMapper, Mod
         ModelCodeGuard.PROJECT.lockTransaction();
         validateUniqueCode(updateReqVO.getCode(), updateReqVO.getId());
         ModelProjectDO updateObj = BeanUtils.toBean(updateReqVO, ModelProjectDO.class);
-        // 显式写入空值，支持清空负责人；状态修改仍使用独立的 updateById。
+        // 显式写入空值，支持清空负责人。
         return ModelCodeGuard.PROJECT.write(updateObj.getCode(), () -> modelProjectMapper.update(updateObj, new UpdateWrapper<ModelProjectDO>()
                 .eq("id", updateReqVO.getId()).set(updateReqVO.getResponsibleUserId() == null, "responsible_user_id", null)));
     }

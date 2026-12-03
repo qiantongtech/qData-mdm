@@ -232,5 +232,5 @@ watch(() => [route.path, route.query.id], async ([path, id], _, onCleanup) => {
 </script>
 
 <style scoped lang="scss">
-.rule-detail-info :deep(.el-row) { row-gap: var(--qt-space-1); }
+.rule-detail-info :deep(.el-row) { row-gap: 2px; }
 </style>

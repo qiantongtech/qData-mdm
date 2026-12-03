@@ -66,6 +66,9 @@ public class ModelProjectSaveReqVO extends BaseEntity {
     @Schema(description = "负责人用户ID")
     private Long responsibleUserId;
 
+    @Schema(description = "状态：true 启用，false 禁用")
+    private Boolean validFlag;
+
     @Schema(description = "描述", example = "")
     @Size(max = 256, message = "描述长度不能超过256个字符")
     private String description;

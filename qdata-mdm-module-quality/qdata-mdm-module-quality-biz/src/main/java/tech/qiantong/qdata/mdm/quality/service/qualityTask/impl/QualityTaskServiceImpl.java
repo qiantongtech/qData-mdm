@@ -54,6 +54,8 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(rollbackFor = Exception.class)
 public class QualityTaskServiceImpl  extends ServiceImpl<QualityTaskMapper,QualityTaskDO> implements IQualityTaskService {
+    private static final String ENABLED_STATUS = "1";
+
     @Resource
     private QualityTaskMapper qualityTaskMapper;
 
@@ -92,15 +94,34 @@ public class QualityTaskServiceImpl  extends ServiceImpl<QualityTaskMapper,Quali
 
     @Override
     public int updateQualityTask(QualityTaskSaveReqVO updateReqVO) {
-        // 相关校验
-
-        // 更新主数据质量任务
         QualityTaskDO updateObj = BeanUtils.toBean(updateReqVO, QualityTaskDO.class);
-        return qualityTaskMapper.update(updateObj, new UpdateWrapper<QualityTaskDO>()
-                .eq("id", updateReqVO.getId())
+        boolean updatesConfiguration = updateObj.getTaskCode() != null || updateObj.getTaskName() != null
+                || updateReqVO.isResponsibleUserIdSpecified() || updateObj.getResponsibleUserId() != null
+                || updateObj.getModelId() != null || updateObj.getModelVersion() != null
+                || updateObj.getDataScopeType() != null || updateObj.getDataScopeConfig() != null
+                || updateObj.getScheduleConfig() != null || updateObj.getValidFlag() != null
+                || updateObj.getRemark() != null;
+        UpdateWrapper<QualityTaskDO> update = new UpdateWrapper<QualityTaskDO>()
                 .set(updateReqVO.isResponsibleUserIdSpecified() && updateReqVO.getResponsibleUserId() == null,
-                        "responsible_user_id", null));
+                        "responsible_user_id", null);
+        return updateTask(updateObj, update, updatesConfiguration);
     }
+
+    private int updateTask(QualityTaskDO task, UpdateWrapper<QualityTaskDO> update, boolean updatesConfiguration) {
+        update.eq("id", task.getId());
+        if (updatesConfiguration) {
+            update.and(status -> status.ne("status", ENABLED_STATUS).or().isNull("status"));
+        }
+        int updated = qualityTaskMapper.update(task, update);
+        if (updatesConfiguration && updated == 0) {
+            QualityTaskDO current = qualityTaskMapper.selectById(task.getId());
+            if (current != null && ENABLED_STATUS.equals(current.getStatus())) {
+                throw new ServiceException("请先关闭质量任务再修改配置", HttpStatus.WARN);
+            }
+        }
+        return updated;
+    }
+
     @Override
     public int removeQualityTask(Collection<Long> idList) {
         // 批量删除主数据质量任务
@@ -155,9 +176,7 @@ public class QualityTaskServiceImpl  extends ServiceImpl<QualityTaskMapper,Quali
                     Long qualityTaskId = respVO.getId();
                     if (isUpdateSupport) {
                         if (qualityTaskId != null) {
-                            QualityTaskDO existingQualityTask = qualityTaskMapper.selectById(qualityTaskId);
-                            if (existingQualityTask != null) {
-                                qualityTaskMapper.updateById(qualityTaskDO);
+                            if (updateTask(qualityTaskDO, new UpdateWrapper<>(), true) > 0) {
                                 successNum++;
                                 successMessages.add("数据更新成功，ID为 " + qualityTaskId + " 的主数据质量任务记录。");
                             } else {
