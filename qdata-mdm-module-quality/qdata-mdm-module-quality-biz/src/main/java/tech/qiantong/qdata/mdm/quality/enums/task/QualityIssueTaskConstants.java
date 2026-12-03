@@ -44,6 +44,9 @@ public final class QualityIssueTaskConstants {
     /** 整改说明最大长度。 */
     public static final int NOTE_MAX_LENGTH = 512;
 
+    //整改任务状态
+    public static final String ENABLED_STATUS = "1";
+
     private QualityIssueTaskConstants() {
     }
 }

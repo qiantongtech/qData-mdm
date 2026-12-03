@@ -187,6 +187,8 @@
               <el-button link
                          type="primary"
                          icon="Edit"
+                         :disabled="row.status === '1' || statusLoading[row.id]"
+                         :title="row.status === '1' ? '请先关闭质量任务再修改配置' : ''"
                          @click="openRecord(row, false)"
                          v-hasPermi="['quality:task:edit']"
               >修改
@@ -248,7 +250,10 @@
             </h2>
             <small>{{ form.taskCode || '-' }}</small></div>
           <div class="detail-actions">
-            <el-button @click="readonly=false">修改</el-button>
+            <el-button :disabled="form.status === '1'"
+                       :title="form.status === '1' ? '请先关闭质量任务再修改配置' : ''"
+                       @click="readonly = false"
+                       v-hasPermi="['quality:task:edit']">修改</el-button>
             <el-button type="primary" @click="executeOnce(form)">执行一次</el-button>
           </div>
         </div>
@@ -1232,6 +1237,10 @@ function handleAdd() {
 async function openRecord(row, detail) {
   await modelsReady;
   const {data} = await getQualitytask(row.id);
+  if (!detail && String(data.status) === '1') {
+    proxy.$modal.msgWarning('请先关闭质量任务再修改配置');
+    return;
+  }
   form.value = {
     ...data,
     description: data.remark || '',

@@ -82,6 +82,9 @@ public class ModelLayerSaveReqVO extends BaseEntity {
     @PositiveOrZero(message = "排序不能小于0")
     private Long sortOrder;
 
+    @Schema(description = "状态：true 启用，false 禁用")
+    private Boolean validFlag;
+
     @Schema(description = "模型目录的业务分类范围说明", example = "")
     @Size(max = 256, message = "描述长度不能超过256个字符")
     private String description;
