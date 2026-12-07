@@ -23,7 +23,7 @@
 
 まずは仕入先、品目、設備など、一つの業務領域から始められます。参照データや採番ルールを統一して、二重登録やコード・項目値の不整合を減らします。購買・在庫・会計システムには、照会 API や定期配信を通じて同じマスターデータを提供できます。開発チームは、データ管理や権限制御の仕組みを活用しながら、要件に合わせて機能を拡張できます。
 
-✨✨✨**ドキュメント**✨✨✨ <a href="https://docs.qdata.tech/ja/" target="_blank">https://docs.qdata.tech/ja/</a>
+✨✨✨**ドキュメント**✨✨✨ <a href="https://docs.qdata.tech/ja/qData-mdm/" target="_blank">https://docs.qdata.tech/ja/qData-mdm/</a>
 
 ✨✨✨**オープンソース版デモ**✨✨✨ <a href="https://demo-mdm.qdata.tech" target="_blank">https://demo-mdm.qdata.tech</a>（ユーザー名 `qData`、パスワード `qData123`）
 
@@ -74,15 +74,11 @@ Java、Spring Boot、Vue 3 を採用し、モデリング、マスターデー�
 
 ### インストール方法を選ぶ
 
-- **Docker Compose で起動。** リポジトリのルートで次のコマンドを実行すると、ローカル環境でサービス一式が起動します。
+- **[Docker Compose で起動](https://docs.qdata.tech/ja/qData-mdm/deploy/docker-compose-deployment.html)**。手順に沿って設定し、ローカル環境でサービス一式を起動します。
+- **[ソースコードから起動](https://docs.qdata.tech/ja/qData-mdm/deploy/build-from-source.html)**。バックエンドの `qdata-mdm-server` とフロントエンドの `qdata-mdm-ui` を個別に起動して、開発や結合テストに利用できます。
+- **[手動でインストール](https://docs.qdata.tech/ja/qData-mdm/deploy/manual-deployment/)**。本番環境や個別要件に合わせて、各サービスをインストール・設定します。
 
-  ```bash
-  cd deploy/docker
-  docker compose -p qdata-mdm-ce --profile all up -d
-  ```
-
-- **ソースコードから起動。** バックエンドの `qdata-mdm-server` とフロントエンドの `qdata-mdm-ui` を個別に起動して、開発や結合テストに利用できます。
-- **手動でインストール。** 本番環境や個別要件に合わせて、各サービスをインストール・設定します。
+動作要件、インストール手順、各コンポーネントの設定、トラブルシューティングは[導入ガイド](https://docs.qdata.tech/ja/qData-mdm/deploy/deploy-open-source.html)をご覧ください。
 
 ## 製品の機能構成
 
