@@ -110,6 +110,12 @@
                   placeholder="请输入联系电话"
         />
       </qt-form-item>
+      <qt-form-item v-if="!readonly && form.id == null" label="状态" prop="validFlag" class="row-full">
+        <el-radio-group v-model="form.validFlag">
+          <el-radio :value="true">启用</el-radio>
+          <el-radio :value="false">禁用</el-radio>
+        </el-radio-group>
+      </qt-form-item>
       <qt-form-item label="描述" prop="description" class="row-full">
         <div v-if="readonly" class="form-readonly textarea">{{ form.description || '-' }}</div>
         <el-input
@@ -216,6 +222,7 @@ const emptyForm = () => ({
   name: null,
   responsibleUserId: null,
   sortOrder: 0,
+  validFlag: true,
   description: null,
 });
 const form = ref(emptyForm());
@@ -359,10 +366,11 @@ async function submitForm() {
   try {
     const valid = await formRef.value.validate().catch(() => false);
     if (!valid) return;
-    const editing = form.value.id != null;
+    const {validFlag, ...fields} = form.value;
+    const editing = fields.id != null;
     // 清空选择后提交 null，不把下拉框的空字符串当成用户 ID。
-    const payload = {...form.value, responsibleUserId: form.value.responsibleUserId || null};
-    await (editing ? updateLayer(payload) : addLayer(payload));
+    const payload = {...fields, responsibleUserId: fields.responsibleUserId || null};
+    await (editing ? updateLayer(payload) : addLayer({...payload, validFlag}));
     proxy.$modal.msgSuccess(editing ? "修改成功" : "新增成功");
     visible.value = false;
     emit("success");

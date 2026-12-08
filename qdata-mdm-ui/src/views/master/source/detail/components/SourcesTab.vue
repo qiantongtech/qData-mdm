@@ -29,9 +29,6 @@
       <template #actions-data>
         <div class="h2-titles">来源记录</div>
       </template>
-      <el-text v-if="!sourceLoading && !sourceError && !sourceData.records?.length" type="info">
-        {{ detail?.row?.DATA_SOURCE === 'MANUAL' ? '平台录入，暂无外部来源记录' : '暂无有效来源记录' }}
-      </el-text>
       <qt-table v-bind="recordTableStore" ref="recordTableRef">
         <template #text="{ row, column_data }">{{ row[column_data.prop] }}</template>
         <template #lastReceiveTime="{ row }">{{ parseTime(row.lastReceiveTime) || '-' }}</template>

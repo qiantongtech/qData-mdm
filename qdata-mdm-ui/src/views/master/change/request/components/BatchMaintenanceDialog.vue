@@ -227,7 +227,7 @@
         <el-button v-if="!isBatchStatus && step === confirmStep" type="primary" :loading="submitting"
                    :disabled="!validation?.valid || validating"
                    @click="confirmSubmit"
-        >{{ mode === 'BATCH_IMPORT' ? '确定' : '提交审批' }}</el-button>
+        >提交审批</el-button>
       </div>
     </template>
   </el-dialog>

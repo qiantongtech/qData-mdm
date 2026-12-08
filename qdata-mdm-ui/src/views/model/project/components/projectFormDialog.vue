@@ -95,6 +95,13 @@
         <el-input v-else :model-value="getResponsiblePhone(form.responsibleUserId) || ''" disabled
                   placeholder="请输入联系电话"/>
       </qt-form-item>
+      <qt-form-item label="状态" prop="validFlag" class="row-full">
+        <span v-if="readonly">{{ form.validFlag ? '启用' : '禁用' }}</span>
+        <el-radio-group v-else v-model="form.validFlag">
+          <el-radio :value="true">启用</el-radio>
+          <el-radio :value="false">禁用</el-radio>
+        </el-radio-group>
+      </qt-form-item>
       <qt-form-item label="描述" prop="description" class="row-full">
         <span v-if="readonly">{{ form.description || '-' }}</span>
         <el-input
@@ -175,10 +182,12 @@ const createEmptyForm = () => ({
   name: null,
   icon: "",
   responsibleUserId: null,
+  validFlag: true,
   description: null
 });
 
 const form = ref(createEmptyForm());
+let initialValidFlag;
 const rules = {
   code: [
     {required: true, validator: validateTrimmedRequired("主数据域编码不能为空", 64), trigger: "blur"},
@@ -221,8 +230,10 @@ async function openDialog(id, detail = false) {
   if (id) {
     const response = await getProject(id);
     // 旧记录可能没有图标或负责人；统一空值，并让负责人 ID 与下拉选项的字符串类型一致。
+    initialValidFlag = response.data.validFlag === true;
     form.value = {
       ...response.data,
+      validFlag: initialValidFlag,
       icon: response.data.icon || "",
       responsibleUserId: response.data.responsibleUserId == null ? null : String(response.data.responsibleUserId),
     };
@@ -238,12 +249,14 @@ async function submitForm() {
 
   submitting.value = true;
   try {
-    const editing = form.value.id != null;
+    const {validFlag, ...fields} = form.value;
+    const editing = fields.id != null;
     // 空图标表示使用默认图标，空负责人表示取消选择，不把默认图片地址写入数据库。
     const payload = {
-      ...form.value,
-      icon: form.value.icon || "",
-      responsibleUserId: form.value.responsibleUserId || null,
+      ...fields,
+      icon: fields.icon || "",
+      responsibleUserId: fields.responsibleUserId || null,
+      ...(!editing || validFlag !== initialValidFlag ? {validFlag} : {}),
     };
     await (editing ? updateProject(payload) : addProject(payload));
     proxy.$modal.msgSuccess(editing ? "修改成功" : "新增成功");

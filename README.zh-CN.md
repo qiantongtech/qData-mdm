@@ -4,7 +4,7 @@
   <img src="https://img.shields.io/badge/Spring%20Boot-2.5.15-blue.svg" alt="Spring Boot">
   <img src="https://img.shields.io/badge/Vue-3.5.21-blue.svg" alt="Vue">
   <img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License"/>
-  <img src="https://img.shields.io/badge/qData--mdm-v1.0.2-blue.svg" alt="qData-mdm v1.0.2"/>
+  <img src="https://img.shields.io/badge/qData--mdm-v1.0.3-blue.svg" alt="qData-mdm v1.0.3"/>
 
   <img src="https://gitee.com/qiantongtech/qData-mdm/badge/star.svg" alt="Gitee Stars"/>
   <img src="https://img.shields.io/github/stars/qiantongtech/qData-mdm?label=GitHub%20Stars" alt="GitHub Stars"/>
@@ -23,7 +23,7 @@
 
 你可以从供应商、物料、设备等一类业务对象开始，建立统一的维护入口、参考取值和编码规则，通过查询 API 与数据分发连接采购、仓储、财务等业务系统。开发团队可以复用已有的数据管理、权限和服务能力，并基于源码按项目需要扩展。
 
-✨✨✨**在线文档**✨✨✨ <a href="https://qdata.qiantong.tech" target="_blank">https://qdata.qiantong.tech</a>
+✨✨✨**在线文档**✨✨✨ <a href="https://docs.qdata.tech/qData-mdm/" target="_blank">https://docs.qdata.tech/qData-mdm/</a>
 
 ✨✨✨**开源版演示地址**✨✨✨ <a href="https://demo-mdm.qdata.tech" target="_blank">https://demo-mdm.qdata.tech</a>（账号 `qData`，密码 `qData123`）
 
@@ -74,15 +74,11 @@
 
 ### 选择部署方式
 
-- **Docker Compose 本地部署**。在仓库根目录执行以下命令，启动完整环境。
+- **[Docker Compose 本地部署](https://docs.qdata.tech/qData-mdm/deploy/docker-compose-deployment.html)**。按文档配置并启动完整的本地环境。
+- **[源码启动](https://docs.qdata.tech/qData-mdm/deploy/build-from-source.html)**。分别启动后端 `qdata-mdm-server` 和前端 `qdata-mdm-ui`，适合开发和联调。
+- **[自主部署](https://docs.qdata.tech/qData-mdm/deploy/manual-deployment/)**。手动安装、配置和管理各项服务，适合生产环境和个性化配置。
 
-  ```bash
-  cd deploy/docker
-  docker compose -p qdata-mdm-ce --profile all up -d
-  ```
-
-- **源码启动**：分别启动后端 `qdata-mdm-server` 和前端 `qdata-mdm-ui`，适合开发和联调。
-- **自主部署**：手动安装、配置和管理各项服务，适合生产环境和个性化配置。
+环境要求、安装步骤、组件配置与常见问题，统一查阅[部署指南](https://docs.qdata.tech/qData-mdm/deploy/deploy-open-source.html)。
 
 ## 产品功能架构
 
