@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  Copyright (c) 2026 Jiangsu Qiantong Technology Co., Ltd.
+   *
+  Software Name: qData Master Data Management Platform (Commercial Edition)
+  Software Copyright Registration No. 16069171
+   *
+  [RIGHTS AND LICENSE STATEMENT]
+  This file contains non-public commercial source code of which Jiangsu Qiantong
+  Technology Co., Ltd. lawfully possesses complete intellectual property rights.
+   *
+  Access and use are limited to entities or individuals who have signed a valid
+  commercial license agreement, within the scope stipulated in the agreement.
+  The "accessibility" of this source code is premised on lawful authorization
+  and does not constitute any form of transfer of intellectual property rights
+  or implied licensing.
+   *
+  [PROHIBITIONS]
+  Unless explicitly agreed in the license agreement, the following acts in any
+  form are strictly prohibited:
+  1. Copying, disseminating, disclosing, selling, renting, or redistributing
+  this source code;
+  2. Providing the software's functionality to third parties via SaaS, PaaS,
+  cloud hosting, or other means;
+  3. Using this software or its derivative versions to develop products that
+  compete with the Right Holder;
+  4. Providing or displaying this source code or related technical information
+  to unauthorized third parties;
+  5. Tampering with, circumventing, or destroying copyright notices, license
+  verifications, or other technical protection measures.
+   *
+  [LEGAL LIABILITY]
+  Any unauthorized use constitutes an infringement of trade secrets and
+  intellectual property rights.
+   *
+  The Right Holder will strictly pursue liability for breach of contract and
+  infringement in accordance with the commercial agreement and laws such as
+  the "Copyright Law of the People's Republic of China" and the "Anti-Unfair
+  Competition Law".
+   *
+  ============================================================================
+   *
+  Copyright (c) 2026 江苏千桐科技有限公司
+   *
+  软件名称：qData-mdm 主数据管理平台（专业版） | 软著登字第16069171号
+   *
+  【权利与授权声明】
+  本文件属于江苏千桐科技有限公司依法享有完全知识产权的非公开商业源代码。
+  仅限已签署有效商业授权合同的单位或个人在约定范围内查阅和使用。
+  源代码的“可访问性”均以合法授权为前提，不构成任何形式的知识产权转让或默示授权。
+   *
+  【禁止事项】
+  除授权合同明确约定外，严禁任何形式的：
+  1. 复制、传播、披露、出售、出租或再分发本源代码；
+  2. 通过 SaaS、PaaS、云托管等方式向第三方提供本软件功能；
+  3. 将本软件或其衍生版本用于开发与权利人构成竞争的产品；
+  4. 向未授权第三方提供或展示本源代码或相关技术信息；
+  5. 篡改、规避或破坏版权标识、授权校验及其他技术保护措施。
+   *
+  【法律责任】
+  任何未经授权的利用行为，均构成对商业秘密及知识产权的侵害。
+  权利人将依据商业合同及《中华人民共和国著作权法》《反不正当竞争法》
+  等法律法规，严厉追究违约与侵权责任。
+-->
+
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="tech.qiantong.qdata.mdm.auth.dal.mapper.AuthGrantMapper">
+
+    <resultMap type="AuthGrantDO" id="AuthGrantResult">
+        <result property="id"    column="ID"    />
+        <result property="grantNo"    column="GRANT_NO"    />
+        <result property="grantName"    column="GRANT_NAME"    />
+        <result property="subjectType"    column="SUBJECT_TYPE"    />
+        <result property="subjectId"    column="SUBJECT_ID"    />
+        <result property="includeChildOrgFlag"    column="INCLUDE_CHILD_ORG_FLAG"    />
+        <result property="modelId"    column="MODEL_ID"    />
+        <result property="dataScopeType"    column="DATA_SCOPE_TYPE"    />
+        <result property="dataScopeConfig"    column="DATA_SCOPE_CONFIG"    />
+        <result property="operationScope"    column="OPERATION_SCOPE"    />
+        <result property="effectiveTime"    column="EFFECTIVE_TIME"    />
+        <result property="expireTime"    column="EXPIRE_TIME"    />
+        <result property="status"    column="STATUS"    />
+        <result property="revokeTime"    column="REVOKE_TIME"    />
+        <result property="revokeBy"    column="REVOKE_BY"    />
+        <result property="validFlag"    column="VALID_FLAG"    />
+        <result property="delFlag"    column="DEL_FLAG"    />
+        <result property="createBy"    column="CREATE_BY"    />
+        <result property="creatorId"    column="CREATOR_ID"    />
+        <result property="createTime"    column="CREATE_TIME"    />
+        <result property="updateBy"    column="UPDATE_BY"    />
+        <result property="updaterId"    column="UPDATER_ID"    />
+        <result property="updateTime"    column="UPDATE_TIME"    />
+        <result property="remark"    column="REMARK"    />
+    </resultMap>
+
+    <sql id="selectAuthGrantVo">
+        select ID, GRANT_NO, GRANT_NAME, SUBJECT_TYPE, SUBJECT_ID, INCLUDE_CHILD_ORG_FLAG, MODEL_ID, DATA_SCOPE_TYPE, DATA_SCOPE_CONFIG, OPERATION_SCOPE, EFFECTIVE_TIME, EXPIRE_TIME, STATUS, REVOKE_TIME, REVOKE_BY, VALID_FLAG, DEL_FLAG, CREATE_BY, CREATOR_ID, CREATE_TIME, UPDATE_BY, UPDATER_ID, UPDATE_TIME, REMARK from AUTH_GRANT
+    </sql>
+
+    <select id="selectAuthGrantList" parameterType="AuthGrantDO" resultMap="AuthGrantResult">
+        <include refid="selectAuthGrantVo"/>
+        <where>
+            <if test="grantNo != null  and grantNo != ''"> and GRANT_NO = #{grantNo}</if>
+            <if test="grantName != null  and grantName != ''"> and GRANT_NAME like concat(concat('%', #{grantName}), '%')</if>
+            <if test="subjectType != null  and subjectType != ''"> and SUBJECT_TYPE = #{subjectType}</if>
+            <if test="subjectId != null "> and SUBJECT_ID = #{subjectId}</if>
+            <if test="includeChildOrgFlag != null  and includeChildOrgFlag != ''"> and INCLUDE_CHILD_ORG_FLAG = #{includeChildOrgFlag}</if>
+            <if test="modelId != null "> and MODEL_ID = #{modelId}</if>
+            <if test="dataScopeType != null  and dataScopeType != ''"> and DATA_SCOPE_TYPE = #{dataScopeType}</if>
+            <if test="dataScopeConfig != null  and dataScopeConfig != ''"> and DATA_SCOPE_CONFIG = #{dataScopeConfig}</if>
+            <if test="operationScope != null  and operationScope != ''"> and OPERATION_SCOPE = #{operationScope}</if>
+            <if test="effectiveTime != null "> and EFFECTIVE_TIME = #{effectiveTime}</if>
+            <if test="expireTime != null "> and EXPIRE_TIME = #{expireTime}</if>
+            <if test="status != null  and status != ''"> and STATUS = #{status}</if>
+            <if test="revokeTime != null "> and REVOKE_TIME = #{revokeTime}</if>
+            <if test="revokeBy != null  and revokeBy != ''"> and REVOKE_BY = #{revokeBy}</if>
+            <if test="createTime != null "> and CREATE_TIME = #{createTime}</if>
+        </where>
+    </select>
+
+    <select id="selectAuthGrantById" parameterType="Long" resultMap="AuthGrantResult">
+        <include refid="selectAuthGrantVo"/>
+        where ID = #{id}
+    </select>
+
+    <insert id="insertAuthGrant" parameterType="AuthGrantDO">
+        insert into AUTH_GRANT
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">ID,</if>
+            <if test="grantNo != null">GRANT_NO,</if>
+            <if test="grantName != null">GRANT_NAME,</if>
+            <if test="subjectType != null">SUBJECT_TYPE,</if>
+            <if test="subjectId != null">SUBJECT_ID,</if>
+            <if test="includeChildOrgFlag != null">INCLUDE_CHILD_ORG_FLAG,</if>
+            <if test="modelId != null">MODEL_ID,</if>
+            <if test="dataScopeType != null">DATA_SCOPE_TYPE,</if>
+            <if test="dataScopeConfig != null">DATA_SCOPE_CONFIG,</if>
+            <if test="operationScope != null">OPERATION_SCOPE,</if>
+            <if test="effectiveTime != null">EFFECTIVE_TIME,</if>
+            <if test="expireTime != null">EXPIRE_TIME,</if>
+            <if test="status != null">STATUS,</if>
+            <if test="revokeTime != null">REVOKE_TIME,</if>
+            <if test="revokeBy != null">REVOKE_BY,</if>
+            <if test="validFlag != null">VALID_FLAG,</if>
+            <if test="delFlag != null">DEL_FLAG,</if>
+            <if test="createBy != null">CREATE_BY,</if>
+            <if test="creatorId != null">CREATOR_ID,</if>
+            <if test="createTime != null">CREATE_TIME,</if>
+            <if test="updateBy != null">UPDATE_BY,</if>
+            <if test="updaterId != null">UPDATER_ID,</if>
+            <if test="updateTime != null">UPDATE_TIME,</if>
+            <if test="remark != null">REMARK,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="grantNo != null">#{grantNo},</if>
+            <if test="grantName != null">#{grantName},</if>
+            <if test="subjectType != null">#{subjectType},</if>
+            <if test="subjectId != null">#{subjectId},</if>
+            <if test="includeChildOrgFlag != null">#{includeChildOrgFlag},</if>
+            <if test="modelId != null">#{modelId},</if>
+            <if test="dataScopeType != null">#{dataScopeType},</if>
+            <if test="dataScopeConfig != null">#{dataScopeConfig},</if>
+            <if test="operationScope != null">#{operationScope},</if>
+            <if test="effectiveTime != null">#{effectiveTime},</if>
+            <if test="expireTime != null">#{expireTime},</if>
+            <if test="status != null">#{status},</if>
+            <if test="revokeTime != null">#{revokeTime},</if>
+            <if test="revokeBy != null">#{revokeBy},</if>
+            <if test="validFlag != null">#{validFlag},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="creatorId != null">#{creatorId},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updaterId != null">#{updaterId},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+         </trim>
+    </insert>
+
+    <update id="updateAuthGrant" parameterType="AuthGrantDO">
+        update AUTH_GRANT
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="grantNo != null">GRANT_NO = #{grantNo},</if>
+            <if test="grantName != null">GRANT_NAME = #{grantName},</if>
+            <if test="subjectType != null">SUBJECT_TYPE = #{subjectType},</if>
+            <if test="subjectId != null">SUBJECT_ID = #{subjectId},</if>
+            <if test="includeChildOrgFlag != null">INCLUDE_CHILD_ORG_FLAG = #{includeChildOrgFlag},</if>
+            <if test="modelId != null">MODEL_ID = #{modelId},</if>
+            <if test="dataScopeType != null">DATA_SCOPE_TYPE = #{dataScopeType},</if>
+            <if test="dataScopeConfig != null">DATA_SCOPE_CONFIG = #{dataScopeConfig},</if>
+            <if test="operationScope != null">OPERATION_SCOPE = #{operationScope},</if>
+            <if test="effectiveTime != null">EFFECTIVE_TIME = #{effectiveTime},</if>
+            <if test="expireTime != null">EXPIRE_TIME = #{expireTime},</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="revokeTime != null">REVOKE_TIME = #{revokeTime},</if>
+            <if test="revokeBy != null">REVOKE_BY = #{revokeBy},</if>
+            <if test="validFlag != null">VALID_FLAG = #{validFlag},</if>
+            <if test="delFlag != null">DEL_FLAG = #{delFlag},</if>
+            <if test="createBy != null">CREATE_BY = #{createBy},</if>
+            <if test="creatorId != null">CREATOR_ID = #{creatorId},</if>
+            <if test="createTime != null">CREATE_TIME = #{createTime},</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            <if test="updaterId != null">UPDATER_ID = #{updaterId},</if>
+            <if test="updateTime != null">UPDATE_TIME = #{updateTime},</if>
+            <if test="remark != null">REMARK = #{remark},</if>
+        </trim>
+        where ID = #{id}
+    </update>
+
+    <delete id="deleteAuthGrantById" parameterType="Long">
+        delete from AUTH_GRANT where ID = #{id}
+    </delete>
+
+    <delete id="deleteAuthGrantByIds" parameterType="String">
+        delete from AUTH_GRANT where ID in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

@@ -22,7 +22,7 @@
  * Commercial licensing inquiries: https://docs.qdata.tech/business/policy.html
  */
 
-package tech.qiantong.qdata.mdm.audit.api.audit.dto;
+package tech.qiantong.qdata.mdm.audit.api.auditoperationlog.dto;
 
 import java.util.Date;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -35,7 +35,7 @@ import lombok.*;
  * @date 2026-09-22
  */
 @Data
-public class AuditOperationLogReqDTO {
+public class AuditOperationLogRespDTO {
 
     private static final long serialVersionUID = 1L;
 
