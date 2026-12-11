@@ -71,12 +71,13 @@
                   <img :src="getModelIcon({icon: row.modelIcon, type: row.modelType})" alt="" class="info-icon"/>
                   <span
                     class="info-title model-info-title text-ellipsis"
+                    :title="formatModelTitle(row)"
                     :role="row.modelId != null ? 'link' : undefined"
                     :tabindex="row.modelId != null ? 0 : undefined"
                     @click="openModelDetail(row)"
                     @keydown.enter="openModelDetail(row)"
                     @keydown.space.prevent="openModelDetail(row)"
-                  >{{ formatModelTitle(row) }}</span>
+                  >{{ row.modelName || row.modelCode || '-' }}</span>
                   <dict-tag
                       v-if="row.modelType"
                       :options="MODEL_TYPE_OPTIONS"
@@ -99,7 +100,10 @@
                       @keydown.space.prevent="openModelDetail(row, 'versions')"
                   />
                 </div>
-                <div class="info-desc text-ellipsis">{{ row.modelDescription || '-' }}</div>
+                <div class="qt-table-info__main desc-text" :title="formatModelLocation(row)">
+                  <img v-if="row.modelProjectName || row.modelLayerName" :src="getProjectIcon(row.modelProjectIcon)" alt="" class="info-icon"/>
+                  <span class="text-ellipsis">{{ formatModelLocation(row) || '-' }}</span>
+                </div>
               </div>
             </template>
             <template #sourceInfo="{ row }">
@@ -527,6 +531,10 @@ function formatExecutionSchedule(row) {
 function formatModelTitle(row) {
   if (!row.modelName) return row.modelCode || '-';
   return row.modelCode ? `${row.modelName} (${row.modelCode})` : row.modelName;
+}
+
+function formatModelLocation(row) {
+  return [row.modelProjectName, row.modelLayerName].filter(Boolean).join(' / ');
 }
 
 function getVersionTagOptions(row) {

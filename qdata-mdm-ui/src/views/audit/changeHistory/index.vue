@@ -69,10 +69,7 @@
               </div>
             </template>
             <template #modelInfo="{ row }">
-              <audit-operation-cell kind="model" :row="row" model-hint="模型信息取自当前模型资料，版本为变更记录关联版本" />
-            </template>
-            <template #location="{ row }">
-              <audit-operation-cell kind="location" :row="row" />
+              <audit-operation-cell kind="modelWithLocation" :row="row" model-hint="模型信息取自当前模型资料，版本为变更记录关联版本" />
             </template>
             <template #changeInfo="{ row }">
               <div class="change-info">
@@ -148,7 +145,6 @@ const tableStore = reactive({
   columns: [
     { label: "编号", prop: "recordId", align: "center", headerAlign: "center", width: 90, minWidth: 90, sortable: true },
     { label: "主数据模型", prop: "model", slot: "modelInfo", align: "left", headerAlign: "left", minWidth: 400, showOverflowTooltip: { effect: "light" } },
-    { label: "归属位置", prop: "projectName", slot: "location", align: "left", headerAlign: "left", minWidth: 200, showOverflowTooltip: { effect: "light" } },
     { label: "主数据", prop: "name", slot: "masterData", align: "left", minWidth: 260 },
     { label: "变更信息", prop: "type", slot: "changeInfo", align: "left", minWidth: 200 },
     { label: "操作人", prop: "operatorName", slot: "operator", align: "left", minWidth: 160 },

@@ -31,19 +31,20 @@
   @prop scope 业务范围
 -->
 <template>
-  <template v-if="kind === 'model'">
-    <div v-if="modelTitle || modelVersion" class="qt-table-info model-info" :title="modelHint">
+  <template v-if="kind === 'model' || kind === 'modelWithLocation'">
+    <div v-if="modelTitle || modelVersion || (kind === 'modelWithLocation' && (locationLabel || row.modelType))" class="qt-table-info model-info" :title="modelHint">
       <div class="qt-table-info__main">
         <img :src="getModelIcon({ type: row.modelType, icon: row.modelIcon })" alt="" class="info-icon" />
         <span
           v-if="modelTitle"
           class="info-title model-info-title text-ellipsis"
+          :title="kind === 'modelWithLocation' ? modelTitle : undefined"
           :role="canOpenModel ? 'link' : undefined"
           :tabindex="canOpenModel ? 0 : undefined"
           @click="openModelDetail()"
           @keydown.enter="openModelDetail()"
           @keydown.space.prevent="openModelDetail()"
-        >{{ modelTitle }}</span>
+        >{{ kind === 'modelWithLocation' ? modelName || modelCode : modelTitle }}</span>
         <span v-else class="info-title">-</span>
         <dict-tag v-if="row.modelType"
                   :options="model_type"
@@ -64,22 +65,13 @@
           @keydown.space.prevent="openModelDetail('versions')"
         >{{ modelVersion }}</dict-tag>
       </div>
-      <div v-if="showModelDescription" class="info-desc text-ellipsis">{{ row.modelDescription || '-' }}</div>
+      <div v-if="kind === 'modelWithLocation'" class="qt-table-info__main desc-text" :title="locationLabel">
+        <img v-if="locationLabel" :src="getProjectIcon(row.projectIcon)" alt="" class="info-icon" />
+        <span class="text-ellipsis">{{ locationLabel || '-' }}</span>
+      </div>
+      <div v-else-if="showModelDescription" class="info-desc text-ellipsis">{{ row.modelDescription || '-' }}</div>
     </div>
     <span v-else>-</span>
-  </template>
-
-  <template v-else-if="kind === 'location'">
-    <div v-if="row.projectName || directoryName" class="qt-table-info flex-column-gap overflow-hidden">
-      <div class="qt-table-info__main">
-        <img :src="getProjectIcon(row.projectIcon)" alt="" class="info-icon" />
-        <span class="text-ellipsis" :title="row.projectName || ''">{{ row.projectName || '-' }}</span>
-      </div>
-      <div v-if="directoryName" class="text-ellipsis flex-center" :title="directoryName">
-        <dict-tag :value="directoryName" size="small" type="primary" />
-      </div>
-    </div>
-    <span v-else class="text-muted">-</span>
   </template>
 
   <template v-else-if="kind === 'masterData'">
@@ -156,18 +148,16 @@ const props = defineProps({
 const router = useRouter()
 const { proxy } = getCurrentInstance()
 // 模型展示信息由审计接口按真实业务记录的明确关联返回。
-const modelTitle = computed(() => {
-  const { modelDisplayName, modelName, model, modelBusinessCode, modelCode } = props.row
-  const name = firstDisplayValue(modelDisplayName, modelName, model)
-  const code = firstDisplayValue(modelBusinessCode, modelCode)
-  return name ? (code ? `${name} (${code})` : name) : code
-})
+const modelName = computed(() => firstDisplayValue(props.row.modelDisplayName, props.row.modelName, props.row.model))
+const modelCode = computed(() => firstDisplayValue(props.row.modelBusinessCode, props.row.modelCode))
+const modelTitle = computed(() => modelName.value && modelCode.value ? `${modelName.value} (${modelCode.value})` : modelName.value || modelCode.value)
 const modelVersion = computed(() => {
   const versionNo = firstDisplayValue(props.row.modelVersionNo)
   const legacyVersion = firstDisplayValue(props.row.modelVersion)
   return versionNo || (props.scope ? formatVersion(legacyVersion) : legacyVersion)
 })
 const directoryName = computed(() => props.row.layerName?.split(' / ').map(name => name.trim()).filter(Boolean).at(-1))
+const locationLabel = computed(() => [firstDisplayValue(props.row.projectName), firstDisplayValue(directoryName.value)].filter(Boolean).join(' / '))
 const canOpenModel = computed(() => props.row.modelId != null && proxy.$auth.hasPermi('model:base:query'))
 const masterName = computed(() => props.row.masterDataName || (props.scope === 'master' ? props.row.objectName : ''))
 // 内部对象ID不作为业务编码显示。

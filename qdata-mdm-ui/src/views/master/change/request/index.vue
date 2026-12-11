@@ -65,12 +65,13 @@
                   <img :src="getModelIcon(row.model)" alt="" class="info-icon" />
                   <span
                     class="info-title model-info-title text-ellipsis"
+                    :title="getModelTitle(row)"
                     role="link"
                     tabindex="0"
                     @click="handleModelDetail(row)"
                     @keydown.enter="handleModelDetail(row)"
                     @keydown.space.prevent="handleModelDetail(row)"
-                  >{{ getModelTitle(row) }}</span>
+                  >{{ row.model?.name || row.modelName || row.model?.code || row.modelCode || '-' }}</span>
                   <dict-tag :options="model_type" :value="row.model?.type" size="small" type="primary" />
                   <dict-tag
                     class="ml4 pointer"
@@ -80,21 +81,11 @@
                     @click="handleModelDetail(row, 'versions')"
                   />
                 </div>
-                <div class="info-desc text-ellipsis">{{ row.model?.description || '-' }}</div>
-              </div>
-            </template>
-            <template #location="{ row }">
-              <!-- 与模型定义列表一致，路径最后一项为模型直接所属目录。 -->
-              <div v-if="row.model?.projectName || row.model?.layers?.length" class="flex-column flex-column-gap">
-                <div class="qt-table-info__main">
-                  <img :src="getProjectIcon(row.model.projectIcon)" alt="" />
-                  <span class="text-ellipsis" :title="row.model.projectName || ''">{{ row.model.projectName || '-' }}</span>
-                </div>
-                <div v-if="row.model.layers?.length" class="text-ellipsis flex-center">
-                  <dict-tag size="small" type="primary" :value="row.model.layers[row.model.layers.length - 1].name" />
+                <div class="qt-table-info__main desc-text" :title="row.modelLocation">
+                  <img v-if="row.modelLocation" :src="getProjectIcon(row.model?.projectIcon)" alt="" class="info-icon" />
+                  <span class="text-ellipsis">{{ row.modelLocation || '-' }}</span>
                 </div>
               </div>
-              <span v-else class="text-muted">-</span>
             </template>
             <template #applyReason="{ row }">
               {{ row.applyReason?.trim() || '-' }}
@@ -209,8 +200,7 @@ const approvalStatusOptions = computed(() => (master_change_request_status.value
 
 const columns = reactive([
   { prop: 'requestId', label: '编号', width: 100, align: 'center', sortable: true, sortableKey: 'id' },
-  { prop: 'modelName', label: '模型信息', minWidth: 380, align: 'left', slot: 'modelInfo', showOverflowTooltip: { effect: 'light' } },
-  { prop: 'modelLocation', label: '归属位置', minWidth: 200, align: 'left', slot: 'location', showOverflowTooltip: { effect: 'light' } },
+  { prop: 'modelName', label: '主数据模型', minWidth: 280, align: 'left', slot: 'modelInfo', showOverflowTooltip: { effect: 'light' } },
   { prop: 'applyReason', label: '申请原因', minWidth: 220, align: 'left', slot: 'applyReason', showOverflowTooltip: { effect: 'light' } },
   { prop: 'changeType', label: '申请类型', minWidth: 120, align: 'left', slot: 'changeType' },
   { prop: 'approvalStatus', label: '处理进度', minWidth: 120, align: 'left', slot: 'approvalStatus' },
@@ -243,7 +233,7 @@ const tableStore = reactive({
         ...response.data,
         rows: (response.data?.rows || []).map(row => ({
           ...row,
-          modelLocation: [row.model?.projectName, row.model?.layers?.at(-1)?.name].filter(Boolean).join(' / ') || '-'
+          modelLocation: [row.model?.projectName, row.model?.layers?.at(-1)?.name].filter(Boolean).join(' / ')
         }))
       }
     }

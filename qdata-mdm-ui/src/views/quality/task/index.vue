@@ -58,34 +58,19 @@
             <!--        <span class="muted toolbar-tip">仅检测权威主数据 ｜ 规则随执行时状态读取</span>-->
           </template>
           <qt-table v-bind="tableStore" ref="tableRef">
-            <template #location="{ row }">
-              <div v-if="modelInfo(row).projectName || modelInfo(row).layers?.length"
-                   class="qt-table-info flex-column-gap overflow-hidden"
-              >
-                <div class="qt-table-info__main">
-                  <img :src="getProjectIcon(modelInfo(row).projectIcon)" alt="" class="info-icon"/>
-                  <span class="text-ellipsis" :title="modelInfo(row).projectName">{{
-                    modelInfo(row).projectName || '-'
-                  }}</span>
-                </div>
-                <div v-if="modelInfo(row).layers?.length" class="text-ellipsis" :title="modelDirectory(row)">
-                  <dict-tag size="small" type="primary" :value="modelDirectory(row)"/>
-                </div>
-              </div>
-              <span v-else class="muted">-</span>
-            </template>
             <template #modelInfo="{ row }">
               <div class="qt-table-info model-info">
                 <div class="qt-table-info__main">
                   <img :src="getModelIcon(modelInfo(row))" alt="" class="info-icon"/>
                   <span
                     class="info-title model-info-title text-ellipsis"
+                    :title="modelTitle(row)"
                     :role="canOpenModel(row) ? 'link' : undefined"
                     :tabindex="canOpenModel(row) ? 0 : undefined"
                     @click="openModelDetail(row)"
                     @keydown.enter="openModelDetail(row)"
                     @keydown.space.prevent="openModelDetail(row)"
-                  >{{ modelTitle(row) }}</span>
+                  >{{ modelInfo(row).name }}</span>
                   <dict-tag v-if="modelInfo(row).type"
                             :options="model_type"
                             :value="modelInfo(row).type"
@@ -106,7 +91,10 @@
                   >{{ getModelVersionNo(row) }}
                   </dict-tag>
                 </div>
-                <div class="info-desc text-ellipsis">{{ modelInfo(row).description || '-' }}</div>
+                <div class="qt-table-info__main desc-text" :title="modelLocation(row)">
+                  <img v-if="modelLocation(row)" :src="getProjectIcon(modelInfo(row).projectIcon)" alt="" class="info-icon"/>
+                  <span class="text-ellipsis">{{ modelLocation(row) || '-' }}</span>
+                </div>
               </div>
             </template>
             <template #lastExecution="{ row }">
@@ -859,7 +847,6 @@ const tableStore = reactive({
       minWidth: 380,
       showOverflowTooltip: {effect: 'light'}
     },
-    {label: '归属位置', slot: 'location', align: 'left', minWidth: 190},
     {
       label: '最近执行信息', slot: 'lastExecution', align: 'left', minWidth: 205,
       headerTooltip: '通过「更多 → 运行实例」可查看任务运行记录和执行结果。',
@@ -954,6 +941,7 @@ function modelInfo(row) {
   const option = modelOptions.find(item => String(item.value) === String(row.modelId)) || {};
   return {
     ...option, ...(modelMetadata[row.modelId] || {}),
+    projectName: modelMetadata[row.modelId]?.projectName || option.projectName,
     name: modelMetadata[row.modelId]?.name || option.treeLabel || modelLabel(row.modelId)
   };
 }
@@ -982,9 +970,10 @@ function openModelDetail(row, tab) {
   router.push({path: '/model/base/detail', query: {id: row.modelId, ...(tab ? {tab} : {})}});
 }
 
-function modelDirectory(row) {
-  let list = (modelInfo(row).layers || []);
-  return list[list.length - 1]?.name;
+function modelLocation(row) {
+  const model = modelInfo(row);
+  const directory = model.layers?.at(-1)?.name || model.layerPath?.at(-1);
+  return [model.projectName, directory].filter(Boolean).join(' / ');
 }
 
 async function loadModelMetadata(id) {

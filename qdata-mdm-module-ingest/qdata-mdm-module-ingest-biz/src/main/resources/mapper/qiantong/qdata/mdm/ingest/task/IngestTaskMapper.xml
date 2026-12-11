@@ -79,6 +79,9 @@
         m.ICON model_icon,
         m.TYPE model_type,
         m.DESCRIPTION model_description,
+        p.NAME model_project_name,
+        p.ICON model_project_icon,
+        l.NAME model_layer_name,
         v.STATUS model_version_status,
         COALESCE(rv.VERSION_NO, v.VERSION_NO) model_version_no,
         s.TRUST_SCORE source_trust_score,
@@ -98,6 +101,8 @@
         FROM INGEST_TASK t
         LEFT JOIN INGEST_SOURCE_SYSTEM s ON s.ID=t.SOURCE_SYSTEM_ID
         LEFT JOIN MODEL_BASE m ON m.ID=t.MODEL_ID
+        LEFT JOIN MODEL_PROJECT p ON p.ID=m.PROJECT_ID AND p.DEL_FLAG='0'
+        LEFT JOIN MODEL_LAYER l ON l.ID=m.LAYER_ID AND l.DEL_FLAG='0'
         LEFT JOIN MODEL_VERSION v ON v.ID=m.VERSION_ID AND v.DEL_FLAG='0'
         LEFT JOIN MODEL_BASE published_model
             ON published_model.ID=CASE WHEN m.PARENT_ID IS NULL OR m.PARENT_ID=0 THEN m.ID ELSE m.PARENT_ID END

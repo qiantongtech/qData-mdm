@@ -124,20 +124,11 @@
                     @keydown.space.prevent="openModelDetail(row, 'versions')"
                   >{{ getModelVersionNo(row) }}</dict-tag>
                 </div>
-                <div class="info-desc text-ellipsis">{{ modelMetadata[row.modelId]?.description || '-' }}</div>
-              </div>
-            </template>
-            <template #modelLocation="{ row }">
-              <div v-if="modelLocation(row.modelId).projectName || modelLocation(row.modelId).layers?.length" class="flex-column flex-column-gap">
-                <div class="qt-table-info__main">
-                  <img :src="getProjectIcon(modelLocation(row.modelId).projectIcon)" alt="" />
-                  <span class="text-ellipsis" :title="modelLocation(row.modelId).projectName || ''">{{ modelLocation(row.modelId).projectName || '-' }}</span>
-                </div>
-                <div v-if="modelLocation(row.modelId).layers?.length" class="text-ellipsis flex-center">
-                  <dict-tag size="small" type="primary" :value="modelLocation(row.modelId).layers[modelLocation(row.modelId).layers.length - 1].name" />
+                <div class="model-location" :title="modelLocation(row.modelId)">
+                  <img v-if="modelLocation(row.modelId)" :src="modelLocationIcon(row.modelId)" alt="" />
+                  <span class="text-ellipsis">{{ modelLocation(row.modelId) || '-' }}</span>
                 </div>
               </div>
-              <span v-else class="text-muted">-</span>
             </template>
             <template #assignee="{ row }">
               <div class="flex-column">
@@ -262,17 +253,17 @@ const {data: modelTreeData, loading: modelTreeLoading} = usePublishedModelTree(w
 const canViewModel = computed(() => proxy.$auth.hasPermi('model:base:query'));
 const modelMetadata = reactive({});
 const modelMetadataRequests = new Set();
-const modelProjects = computed(() => {
-  const projects = new Map();
+const modelTreeLocations = computed(() => {
+  const locations = new Map();
   for (const project of modelTreeData.value) {
-    const location = { projectName: project.name, projectIcon: project.icon };
     for (const layer of project.children || []) {
+      const location = { projectName: project.name, projectIcon: project.icon, layerName: layer.name };
       for (const model of layer.children || []) {
-        projects.set(String(model.modelId), location);
+        locations.set(String(model.modelId), location);
       }
     }
   }
-  return projects;
+  return locations;
 });
 const TABLE_CONFIG = {
   sort: true,
@@ -327,8 +318,7 @@ const columns = reactive([
     minWidth: 260,
     align: 'left'
   },
-  { label: '模型信息', slot: 'modelInfo', width: 380, align: 'left', showOverflowTooltip: { effect: 'light' } },
-  { label: '归属位置', slot: 'modelLocation', width: 200, align: 'left', showOverflowTooltip: { effect: 'light' } },
+  { label: '主数据模型', slot: 'modelInfo', width: 380, align: 'left', showOverflowTooltip: { effect: 'light' } },
   { label: '整改进度', slot: 'progress', minWidth: 220, align: 'left' },
   { label: '优先级', slot: 'priority', width: 90, minWidth: 90, align: 'left' },
   { label: '状态', slot: 'status', width: 110, minWidth: 110, align: 'center' },
@@ -373,15 +363,12 @@ let requestSequence = 0;
 let latestRequest;
 
 /**
- * 获取模型名称和编码。
+ * 获取模型名称。
  * @param {Object} row 整改任务
  * @returns {string} 模型信息标题
  */
 function modelTitle(row) {
-  const model = modelMetadata[row.modelId];
-  const name = model?.name || row.modelName;
-  const code = model?.code || row.modelCode;
-  return name ? (code ? `${name} (${code})` : name) : code || '-';
+  return modelMetadata[row.modelId]?.name || row.modelName || '-';
 }
 
 function canOpenModel(row) {
@@ -411,13 +398,18 @@ function openModelDetail(row, tab) {
   });
 }
 
-/**
- * 没有模型详情时，从左侧树取主数据域。
- * @param {number|string} modelId 模型 ID
- * @returns {Object} 归属信息，找不到时返回空对象
- */
 function modelLocation(modelId) {
-  return modelMetadata[modelId] || modelProjects.value.get(String(modelId)) || {};
+  const model = modelMetadata[modelId];
+  const location = modelTreeLocations.value.get(String(modelId));
+  const projectName = model?.projectName || location?.projectName;
+  const layerName = model?.layers?.at(-1)?.name || location?.layerName;
+  return [projectName, layerName].filter(Boolean).join(' / ');
+}
+
+function modelLocationIcon(modelId) {
+  const model = modelMetadata[modelId];
+  const location = modelTreeLocations.value.get(String(modelId));
+  return getProjectIcon(model?.projectIcon || location?.projectIcon);
 }
 
 /**
@@ -708,6 +700,23 @@ function getRectificationProgress(task) {
     &[role='link'] {
       cursor: pointer;
       color: var(--el-color-primary);
+    }
+  }
+
+  .model-location {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    line-height: 18px;
+
+    img {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      object-fit: contain;
     }
   }
 

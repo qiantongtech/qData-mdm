@@ -111,13 +111,12 @@
       :key="dialogKey"
       v-model="detailVisible"
       title="查看日志"
-
-      class="medium-dialog ingest-run-log-dialog"
+      class="medium-dialog run-log-dialog"
       append-to-body
       :append-to="dialogTarget"
       destroy-on-close
       draggable
-      @close="pauseRefresh"
+      @close="invalidateLogRequest"
     >
       <div class="log-dialog-container">
         <detail-info :data="logTaskInfo" :items="detailItems" mode="free">
@@ -125,25 +124,10 @@
             <status-tag :status="data.status" />
           </template>
         </detail-info>
-        <div class="log-toolbar">
-          <el-input v-model="searchKeyword"
-                    placeholder="搜索日志内容"
-                    class="search-input"
-                    clearable
-                    @keyup.enter="handleSearch"
-          >
-            <template #prefix><el-icon><search /></el-icon></template>
-          </el-input>
-          <div class="toolbar-right">
-            <span class="auto-refresh-label">自动刷新</span>
-            <el-switch v-model="autoRefresh" :disabled="!isRunning" @change="handleAutoRefreshChange" />
-            <el-button type="warning" size="small" @click="downloadLog(selectedRun)">
-              <el-icon class="mr5"><download /></el-icon>下载日志
-            </el-button>
-          </div>
-        </div>
+        <RunLogToolbar v-model="searchKeyword" :loading="logLoading"
+                       @download="downloadLog(selectedRun)" @refresh="loadLogs()" @search="handleSearch" />
         <el-alert v-if="logError"
-                  title="日志加载失败，请重新打开详情重试"
+                  title="日志加载失败，请点击刷新重试"
                   type="error"
                   :closable="false"
         />
@@ -172,10 +156,11 @@
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, onActivated, onDeactivated, reactive, ref, watch } from 'vue';
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, onDeactivated, reactive, ref, watch } from 'vue';
 
-import { InfoFilled, View as IconView, Download, Search } from '@element-plus/icons-vue';
+import { InfoFilled, View as IconView, Download } from '@element-plus/icons-vue';
 
+import RunLogToolbar from '@/components/RunLog/Toolbar.vue';
 import DetailInfo from '@/components/DetailInfo/index.vue';
 import StatusTag from '@/components/StatusTag/index.vue';
 import { getIngestRunLogs, listIngestTaskRuns } from '@/api/ingest/task/task';
@@ -215,8 +200,6 @@ const dialogTarget = ref();
 const logLoading = ref(false);
 const logContentRef = ref();
 const searchKeyword = ref('');
-const autoRefresh = ref(false);
-const isRunning = computed(() => selectedRun.value?.status === '1');
 let shouldAutoScroll = true;
 const logTaskInfo = computed(() => ({
   ...selectedRun.value,
@@ -271,34 +254,20 @@ function handleLogScroll() {
   const el = logContentRef.value;
   shouldAutoScroll = !el || el.scrollHeight - el.scrollTop - el.clientHeight <= 20;
 }
-/** 切换自动刷新时取消上一轮轮询，开启后立即读取日志。 */
-function handleAutoRefreshChange() {
-  pauseRefresh();
-  if (autoRefresh.value) loadLogs();
-}
-let logTimer;
 let logVersion = 0;
 let afterSeq = 0;
-let mounted = false;
-let deactivated = false;
 
-/**
- * 检查组件、页签、浏览器页面及任务状态，确定是否允许日志轮询。
- * @returns {boolean} 当前是否具备刷新条件。
- */
-function canRefresh() {
-  return mounted && !deactivated && props.active && !document.hidden && props.taskId != null;
-}
 /** 拼接时间、级别、阶段及正文，统一搜索与下载的日志文本。 */
 function formatLog(record) {
   return `${formatTime(record.logTime)} [${record.logLevel}] [${record.stage || '-'}] ${record.message || ''}`;
 }
 /**
- * 每轮固定日志读取上界，增量追加日志并按运行状态安排下一次刷新。
+ * 打开或手动刷新时，读取本轮上界内的新增日志。
  * @param {number} [version] 当前日志请求版本，变化后丢弃旧响应。
  */
 async function loadLogs(version = logVersion) {
-  if (!canRefresh() || !detailVisible.value || !selectedRun.value) return;
+  if (logLoading.value || !props.active || !detailVisible.value || !selectedRun.value) return;
+  logLoading.value = true;
   let upperSeq;
   try {
     let hasMore = true;
@@ -321,16 +290,10 @@ async function loadLogs(version = logVersion) {
     if (shouldAutoScroll && !searchKeyword.value && logContentRef.value) {
       logContentRef.value.scrollTop = logContentRef.value.scrollHeight;
     }
-    if (!isRunning.value) autoRefresh.value = false;
   } catch {
     if (version === logVersion) logError.value = true;
   } finally {
-    if (version === logVersion) {
-      logLoading.value = false;
-      if (autoRefresh.value && isRunning.value && canRefresh() && detailVisible.value) {
-        logTimer = setTimeout(() => loadLogs(version), logError.value ? 10000 : 3000);
-      }
-    }
+    if (version === logVersion) logLoading.value = false;
   }
 }
 const tableStore = reactive({
@@ -380,18 +343,14 @@ function formatDuration(value) {
  * @param {Object} row 运行实例记录。
  */
 function showDetail(row) {
-  clearTimeout(logTimer);
-  logVersion++;
+  invalidateLogRequest();
   afterSeq = 0;
   dialogKey.value++;
-  autoRefresh.value = false;
   searchKeyword.value = '';
   shouldAutoScroll = true;
-  logLoading.value = true;
   logs.value = [];
   logError.value = false;
   selectedRun.value = row;
-  autoRefresh.value = isRunning.value;
   detailVisible.value = true;
   loadLogs();
 }
@@ -489,8 +448,7 @@ function handleStatusChange() {
 }
 watch(() => props.taskId, () => {
   requestVersion++;
-  clearTimeout(logTimer);
-  logVersion++;
+  invalidateLogRequest();
   error.value = false;
   detailVisible.value = false;
   selectedRun.value = null;
@@ -501,39 +459,23 @@ watch(() => props.taskId, () => {
   listLoading.value = false;
   nextTick(() => { tableRef.value?.resetQuery(); handleRefresh(); });
 }, { immediate: true });
-watch(detailVisible, (visible) => {
-  if (!visible) {
-    autoRefresh.value = false;
-    pauseRefresh();
-  }
-});
-/** 取消轮询计时并使在途日志请求失效，避免关闭后继续更新。 */
-function pauseRefresh() {
-  clearTimeout(logTimer);
+/** 切换实例或离开弹窗后，丢弃尚未返回的日志。 */
+function invalidateLogRequest() {
   logVersion++;
   logLoading.value = false;
 }
-/** 重新检查可见性和运行状态，满足条件时恢复自动日志读取。 */
-function resumeRefresh() {
-  pauseRefresh();
-  if (autoRefresh.value && isRunning.value && detailVisible.value && canRefresh()) loadLogs();
-}
-watch(() => props.active, resumeRefresh);
+watch(() => props.active, active => { if (!active) invalidateLogRequest(); });
 onMounted(() => {
-  mounted = true;
   dialogTarget.value = proxy.$el.closest('.app-container');
-  document.addEventListener('visibilitychange', resumeRefresh);
 });
-onActivated(() => { deactivated = false; resumeRefresh(); });
-onDeactivated(() => { deactivated = true; pauseRefresh(); });
+onDeactivated(invalidateLogRequest);
 onBeforeUnmount(() => {
-  mounted = false;
   requestVersion++;
-  pauseRefresh();
-  document.removeEventListener('visibilitychange', resumeRefresh);
+  invalidateLogRequest();
 });
 </script>
 
+<style scoped lang="scss" src="@/components/RunLog/dialog.scss"></style>
 <style scoped lang="scss">
 /* 任务实例弹窗与详情页共用的运行概况、记录操作及日志展示样式。 */
 .run-overview {
@@ -593,140 +535,6 @@ onBeforeUnmount(() => {
   justify-content: center;
   white-space: nowrap;
 }
-
-/* 日志弹窗使用固定总高度，工具栏之外的空间留给可滚动日志正文。 */
-.log-dialog-container {
-  display: flex;
-  flex-direction: column;
-  height: 600px;
-  min-height: 0;
-}
-
-.log-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--qt-space-3);
-}
-
-.search-input {
-  width: 300px;
-}
-
-.toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: var(--qt-space-4);
-}
-
-.auto-refresh-label {
-  font-size: var(--qt-font-size-secondary);
-  color: var(--qt-text-regular);
-}
-
-/* 日志区独立纵向滚动，等宽字体便于核对时间、阶段和正文。 */
-.log-content {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  border: var(--el-border-width) solid var(--el-border-color-light);
-  border-radius: var(--qt-radius-medium);
-  padding: var(--qt-space-1) 0;
-  font-family: Consolas, Monaco, Courier New, monospace;
-  font-size: var(--qt-font-size-secondary);
-  background-color: var(--el-fill-color-lighter);
-}
-
-.log-row {
-  display: flex;
-  align-items: flex-start;
-  padding: calc(var(--qt-space-1) / 2) var(--qt-space-3);
-  line-height: 1.6;
-  margin-top: calc(var(--qt-space-1) / 2);
-}
-
-/* 行号、时间与阶段保持宽度，正文占据剩余空间。 */
-.log-line-number {
-  width: 30px;
-  text-align: right;
-  color: var(--qt-text-secondary);
-  margin-right: var(--qt-space-2);
-  flex-shrink: 0;
-}
-
-.log-time-text {
-  color: var(--qt-text-primary);
-  margin-right: var(--qt-space-2);
-  flex-shrink: 0;
-}
-
-.log-level-text {
-  text-align: left;
-  color: var(--qt-text-regular);
-  margin-right: var(--qt-space-2);
-  flex-shrink: 0;
-}
-
-.log-stage-text {
-  color: var(--qt-text-regular);
-  margin-right: var(--qt-space-2);
-  flex-shrink: 0;
-}
-
-/* 保留日志换行并允许长文本折行，避免正文撑开弹窗。 */
-.log-content-text {
-  color: var(--qt-text-primary);
-  flex: 1;
-  min-width: 0;
-  word-break: break-all;
-  white-space: pre-wrap;
-}
-
-.log-empty {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 200px;
-  color: var(--el-text-color-placeholder);
-}
-
-/* 错误和警告同时强调级别及正文，普通日志仅强调级别。 */
-.log-row.error .log-level-text,
-.log-row.error .log-content-text {
-  color: var(--qt-status-danger);
-}
-
-.log-row.warn .log-level-text,
-.log-row.warn .log-content-text {
-  color: var(--qt-status-warning);
-}
-
-.log-row.info .log-level-text,
-.log-row.debug .log-level-text {
-  color: var(--qt-primary);
-}
-
-.log-row.info .log-content-text,
-.log-row.debug .log-content-text {
-  color: var(--qt-text-primary);
-}
-
-/* 关键词使用强调色和字重，配合模板中的纯文本片段高亮。 */
-.highlight {
-  color: var(--el-color-danger);
-  font-weight: var(--qt-font-weight-bold);
-}
-
-.log-footer {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-}
-
-:deep(.ingest-run-log-dialog .el-dialog__body) {
-  padding: 20px 40px !important;
-}
-
 
 .run-overview__icon {
   color: var(--qt-primary);
