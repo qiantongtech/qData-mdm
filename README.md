@@ -23,7 +23,7 @@
 
 Start with suppliers, materials, or equipment. Maintain records in one place and apply shared reference values and code generation rules to reduce duplicate records and inconsistent codes. Share the same master records with purchasing, inventory, and finance systems through REST APIs or scheduled distribution. Developers can extend the modules and reuse the built-in data management and access controls.
 
-✨✨✨**Documentation**✨✨✨ <a href="https://docs.qdata.tech/en/" target="_blank">https://docs.qdata.tech/en/</a>
+✨✨✨**Documentation**✨✨✨ <a href="https://docs.qdata.tech/en/qData-mdm/" target="_blank">https://docs.qdata.tech/en/qData-mdm/</a>
 
 ✨✨✨**Open-Source Edition demo**✨✨✨ <a href="https://demo-mdm.qdata.tech" target="_blank">https://demo-mdm.qdata.tech</a> (username `qData`, password `qData123`)
 
@@ -74,15 +74,11 @@ With the appropriate permissions, try publishing a query API. Select a published
 
 ### Choose a deployment method
 
-- **Docker Compose.** Run these commands from the repository root to start the full environment locally.
+- **[Docker Compose](https://docs.qdata.tech/en/qData-mdm/deploy/docker-compose-deployment.html)**. Follow the guide to configure and start the full environment locally.
+- **[Run from source](https://docs.qdata.tech/en/qData-mdm/deploy/build-from-source.html)**. Start the backend `qdata-mdm-server` and frontend `qdata-mdm-ui` separately for development and integration testing.
+- **[Manual deployment](https://docs.qdata.tech/en/qData-mdm/deploy/manual-deployment/)**. Install and configure each service for production or a customized environment.
 
-  ```bash
-  cd deploy/docker
-  docker compose -p qdata-mdm-ce --profile all up -d
-  ```
-
-- **Run from source.** Start the backend `qdata-mdm-server` and frontend `qdata-mdm-ui` separately for development and integration testing.
-- **Manual deployment.** Install and configure each service for production or a customized environment.
+See the [deployment guide](https://docs.qdata.tech/en/qData-mdm/deploy/deploy-open-source.html) for requirements, installation, configuration, and troubleshooting.
 
 ## Product architecture
 
