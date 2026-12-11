@@ -101,12 +101,13 @@
                   />
                   <span
                     class="info-title model-info-title text-ellipsis"
+                    :title="formatModelTitle(row)"
                     :role="canOpenModel(row) ? 'link' : undefined"
                     :tabindex="canOpenModel(row) ? 0 : undefined"
                     @click="openModelDetail(row)"
                     @keydown.enter="openModelDetail(row)"
                     @keydown.space.prevent="openModelDetail(row)"
-                  >{{ formatModelTitle(row) }}</span>
+                  >{{ row.modelName !== '-' ? row.modelName : row.modelCode }}</span>
                   <dict-tag
                     v-if="row.modelType"
                     :options="model_type"
@@ -127,8 +128,9 @@
                     @keydown.space.prevent="openModelDetail(row, 'versions')"
                   >{{ row.modelVersionNo }}</dict-tag>
                 </div>
-                <div class="info-desc text-ellipsis">
-                  {{ row.modelDescription || '-' }}
+                <div class="qt-table-info__main desc-text" :title="row.modelLocation">
+                  <img v-if="row.modelLocation" :src="getProjectIcon(row.projectIcon)" alt="" class="info-icon" />
+                  <span class="text-ellipsis">{{ row.modelLocation || '-' }}</span>
                 </div>
               </div>
             </template>
@@ -1073,6 +1075,8 @@ function openModelDetail(row, tab) {
 }
 function mapAuthorization(item) {
   const model = modelRowCache.value[String(item.modelId)] || modelOptions.value.find(option => String(option.id) === String(item.modelId))
+  const project = projectOptions.value.find(project => model?.projectId != null && String(project.id) === String(model.projectId))
+  const layer = layerOptions.value.find(layer => model?.layerId != null && String(layer.id) === String(model.layerId))
   const scopeType = item.dataScopeType === 'CONDITION' ? 'condition' : 'all'
   const fieldPermissions = item.fieldPermissions || []
   const statusRemark = ({ REVOKED: '已撤销', NOT_STARTED: '未到生效时间', EXPIRED: '已过期', INVALID: '授权无效' })[item.inactiveReason] || ''
@@ -1084,7 +1088,8 @@ function mapAuthorization(item) {
     modelType: item.modelType || model?.type,
     modelVersionNo: item.modelVersionNo || model?.releaseVersion?.versionNo || model?.version?.versionNo,
     modelVersionStatus: item.modelVersionStatus ?? model?.version?.status ?? model?.releaseVersion?.status,
-    modelDescription: item.modelDescription || model?.description || '-',
+    modelLocation: [model?.projectName || project?.name, model?.layers?.at(-1)?.name || layer?.name].filter(Boolean).join(' / '),
+    projectIcon: model?.projectIcon || project?.icon,
     subjectType: fromSubjectType(item.subjectType),
     scopeType,
     scopeGroups: deserializeScopeGroups(item.dataScopeConfig),

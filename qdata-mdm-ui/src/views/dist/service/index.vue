@@ -95,26 +95,17 @@
             <div :title="row.description" class="info-desc text-ellipsis">{{ row.description || '-' }}</div>
           </div>
         </template>
-        <template #model="{ row }">
+        <template #modelInfo="{ row }">
           <div v-if="row.modelId != null" class="qt-table-info model-info">
             <div class="qt-table-info__main">
               <img :src="getModelIcon(modelDetails.get(String(row.modelId)) || {})" alt="" class="info-icon" />
-              <el-text class="info-title text-ellipsis" :title="modelTitle(row.modelId)">{{ modelTitle(row.modelId) }}</el-text>
+              <el-text class="info-title text-ellipsis" :title="modelTitle(row.modelId)">{{ modelName(row.modelId) }}</el-text>
               <dict-tag v-if="modelDetails.get(String(row.modelId))?.type" :options="model_type" :value="modelDetails.get(String(row.modelId)).type" size="small" type="primary" />
-              <dict-tag v-if="modelDetails.get(String(row.modelId))?.versionNo" :value="modelDetails.get(String(row.modelId)).versionNo" size="small" type="primary" />
+              <dict-tag v-if="modelDetails.get(String(row.modelId))?.versionNo" :value="modelDetails.get(String(row.modelId)).versionNo" size="small" type="success" />
             </div>
-            <div class="info-desc text-ellipsis" :title="modelDetails.get(String(row.modelId))?.description || ''">{{ modelDetails.get(String(row.modelId))?.description || '-' }}</div>
-          </div>
-          <span v-else>-</span>
-        </template>
-        <template #location="{ row }">
-          <div v-if="modelLocations.get(String(row.modelId))" class="flex-column flex-column-gap">
-            <div class="qt-table-info__main">
-              <img :src="getProjectIcon(modelLocations.get(String(row.modelId)).icon)" alt="" />
-              <span class="text-ellipsis" :title="modelLocations.get(String(row.modelId)).project">{{ modelLocations.get(String(row.modelId)).project }}</span>
-            </div>
-            <div v-if="modelLocations.get(String(row.modelId)).layers" class="text-ellipsis">
-              <dict-tag size="small" type="primary" :value="modelLocations.get(String(row.modelId)).layers" />
+            <div class="qt-table-info__main desc-text" :title="modelLocations.get(String(row.modelId))?.label">
+              <img v-if="modelLocations.get(String(row.modelId))?.label" :src="getProjectIcon(modelLocations.get(String(row.modelId)).icon)" alt="" class="info-icon" />
+              <span class="text-ellipsis">{{ modelLocations.get(String(row.modelId))?.label || '-' }}</span>
             </div>
           </div>
           <span v-else>-</span>
@@ -223,18 +214,17 @@ const { data: modelTreeData, loading: modelTreeLoading } = usePublishedModelTree
 const defaultExpandedKeys = computed(() => modelTreeData.value.map(node => node.treeKey));
 const modelLocations = computed(() => {
   const locations = new Map();
-  function visit(nodes, project = null, layers = []) {
+  function visit(nodes, project = null, directory = '') {
     for (const node of nodes || []) {
       const currentProject = node.nodeType === 'project' ? node : project;
-      const currentLayers = node.nodeType === 'layer' ? [...layers, node.name] : layers;
-      if (node.nodeType === 'model' && node.modelId != null && currentProject) {
+      const currentDirectory = node.nodeType === 'layer' ? node.name : directory;
+      if (node.nodeType === 'model' && node.modelId != null) {
         locations.set(String(node.modelId), {
-          project: currentProject.name,
-          icon: currentProject.icon,
-          layers: currentLayers.join(' / '),
+          label: [currentProject?.name, currentDirectory].filter(Boolean).join(' / '),
+          icon: currentProject?.icon,
         });
       }
-      visit(node.children, currentProject, currentLayers);
+      visit(node.children, currentProject, currentDirectory);
     }
   }
   visit(modelTreeData.value);
@@ -303,7 +293,7 @@ const tableStore = reactive({
     { type: 'selection', width: 48 },
     { label: '编号', prop: 'id', width: 65, sortable: 'custom' },
     { label: '数据服务信息', prop: 'name', slot: 'name', minWidth: 340, align: 'left' },
-    { label: '归属位置', slot: 'location', minWidth: 200, align: 'left' },
+    { label: '主数据模型', slot: 'modelInfo', minWidth: 280, align: 'left' },
     { label: 'API 路径', prop: 'servicePath', minWidth: 185, align: 'left', showOverflowTooltip: true },
     { label: '近7天调用次数', slot: 'callCount', minWidth: 135 },
     { label: '最近调用时间', slot: 'lastCallTime', minWidth: 160 },

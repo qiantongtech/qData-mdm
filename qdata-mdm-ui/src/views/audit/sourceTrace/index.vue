@@ -69,10 +69,7 @@
                 <div :title="`${displayValue(row.displayName)}（${displayValue(row.code)}）`" class="cell-main master-info">{{ displayValue(row.displayName) }}（{{ displayValue(row.code) }}）</div>
               </template>
               <template #modelInfo="{ row }">
-                <audit-operation-cell kind="model" :row="row" />
-              </template>
-              <template #location="{ row }">
-                <audit-operation-cell kind="location" :row="row" />
+                <audit-operation-cell kind="modelWithLocation" :row="row" />
               </template>
               <template #systems="{ row }">
                 <dict-tag v-if="row.mode === '平台录入'" type="primary">平台直接形成</dict-tag>
@@ -336,7 +333,6 @@ const tableStore = reactive({
     { label: "编号", prop: "sourceRelId", slot: "number", align: "center", width: 90, minWidth: 90, sortable: true,
       sortBy: row => Number(numberFor(row)) || 0 },
     { label: "主数据模型", prop: "model", slot: "modelInfo", align: "left", minWidth: 380, showOverflowTooltip: { effect: "light" } },
-    { label: "归属位置", prop: "projectName", slot: "location", align: "left", minWidth: 260, showOverflowTooltip: { effect: "light" } },
     {
       label: "主数据信息",
       prop: "name",

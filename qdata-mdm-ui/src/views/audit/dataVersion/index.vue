@@ -93,10 +93,7 @@
               </div>
             </template>
             <template #modelInfo="{ row }">
-              <audit-operation-cell kind="model" :row="row" />
-            </template>
-            <template #location="{ row }">
-              <audit-operation-cell kind="location" :row="row" />
+              <audit-operation-cell kind="modelWithLocation" :row="row" />
             </template>
             <template #formation="{ row }">
               <div class="cell-main"><dict-tag v-if="row.formationType" :value="row.formationType" type="primary" /><span v-else>-</span></div>
@@ -322,7 +319,6 @@ const tableStore = reactive({
     { label: "编号", prop: "id", slot: "number", align: "center", headerAlign: "center", width: 90, minWidth: 90, sortable: true,
       sortBy: row => Number(row.displayId || row.id) || 0 },
     { label: "主数据模型", prop: "model", slot: "modelInfo", align: "left", minWidth: 380, showOverflowTooltip: { effect: "light" } },
-    { label: "归属位置", prop: "projectName", slot: "location", align: "left", minWidth: 260, showOverflowTooltip: { effect: "light" } },
     {
       label: "主数据信息",
       prop: "name",

@@ -73,18 +73,19 @@
             </el-button>
           </template>
           <qt-table v-bind="tableStore" ref="tableRef">
-            <template #location="{ row }">
-              <!-- 目录按从父到子的顺序返回，最后一项就是模型直接所属的目录。 -->
-              <div v-if="row.projectName || row.layers?.length" class="flex-column flex-column-gap">
+            <template #modelInfo="{ row }">
+              <div class="qt-table-info">
                 <div class="qt-table-info__main">
-                  <img :src="getProjectIcon(row.projectIcon)" alt=""/>
-                  <span class="text-ellipsis" :title="row.projectName || ''">{{ row.projectName || '-' }}</span>
+                  <img v-if="row.modelId != null" :src="getModelIcon(ruleModel(row))" alt="" class="info-icon"/>
+                  <span class="info-title text-ellipsis">{{ ruleModel(row)?.name || getModelOption(row.modelId)?.label || (row.modelId != null ? `模型 ID：${row.modelId}` : '-') }}</span>
+                  <dict-tag v-if="ruleModel(row)?.type" :options="model_type" :value="ruleModel(row).type" size="small" type="primary"/>
+                  <dict-tag v-if="row.modelVersion" size="small" type="success">{{ row.modelVersion }}</dict-tag>
                 </div>
-                <div v-if="row.layerName" class="text-ellipsis flex-center">
-                  <dict-tag size="small" type="primary" :value="row.layerName"/>
+                <div class="qt-table-info__main desc-text" :title="ruleLocation(row)">
+                  <img v-if="row.projectName || row.layerName" :src="getProjectIcon(row.projectIcon)" alt="" class="info-icon"/>
+                  <span class="text-ellipsis">{{ ruleLocation(row) || '-' }}</span>
                 </div>
               </div>
-              <span v-else class="text-muted">-</span>
             </template>
             <template #responsibleUser="{ row }">
               <!-- 这里只保存用户 ID，姓名和电话统一从公共用户列表取，列表每行不单独请求。 -->
@@ -452,9 +453,7 @@ const route = useRoute();
 const router = useRouter();
 
 const {proxy} = getCurrentInstance();
-const {rule_match_type} = useDict(
-    "rule_match_type"
-);
+const {rule_match_type, model_type} = useDict("rule_match_type", "model_type");
 const tableRef = ref(null);
 const statusLoading = reactive({});
 const usersLoading = ref(false);
@@ -517,6 +516,7 @@ const layerOptions = computed(() => {
 });
 
 // 模型选项：详情内使用传入数据，独立入口保留原有模型列表。
+const publishedModels = reactive({});
 const publishedModelFields = reactive({});
 const loadingModelFields = new Map();
 const publishedModelOptions = computed(() => {
@@ -753,7 +753,7 @@ const tableStore = reactive({
       }, align: "left",
       showOverflowTooltip: {effect: 'light'},
     },
-    {label: "归属位置", prop: "projectName", slot: "location", minWidth: 180, align: "left"},
+    {label: "主数据模型", prop: "modelId", slot: "modelInfo", minWidth: 280, align: "left", showOverflowTooltip: {effect: "light"}},
     {label: "匹配方式", prop: "ruleType", minWidth: 170, dict: "rule_match_type", align: "left"},
     {label: "参与字段", prop: "modelFieldId", slot: "modelFieldId", minWidth: 180, align: "left"},
     {label: "匹配逻辑", prop: "ruleConfig", slot: "ruleConfig", minWidth: 250, align: "left"},
@@ -869,6 +869,14 @@ function createFieldRow(id = "", ruleType = form.value.ruleType, hydrate = false
   };
 }
 
+function ruleModel(row) {
+  return props.embedded ? props.modelDetail : publishedModels[row.modelId];
+}
+
+function ruleLocation(row) {
+  return [row.projectName, row.layerName].filter(Boolean).join(" / ");
+}
+
 function getModelOption(modelId) {
   return modelOptions.value.find((item) =>
       String(item.value) === String(modelId) || (item.legacyValue != null && String(item.legacyValue) === String(modelId))
@@ -953,6 +961,7 @@ function loadModelFields(modelId, refresh = false) {
   if (loadingModelFields.has(key)) return loadingModelFields.get(key);
   if (!refresh && publishedModelFields[key]) return Promise.resolve();
   const request = getPublishedModelStructure(modelId).then(({data}) => {
+    publishedModels[key] = data?.model;
     publishedModelFields[key] = (data?.fields || []).map(field => ({
       value: field.id,
       label: field.name || field.code,

@@ -1,0 +1,117 @@
+.log-dialog-container {
+  display: flex;
+  flex-direction: column;
+  height: 600px;
+  min-height: 0;
+}
+
+.log-dialog-container :deep(.infotop-title) {
+  display: none;
+}
+
+/* 日志区独立纵向滚动，等宽字体便于核对时间、阶段和正文。 */
+.log-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border: var(--el-border-width) solid var(--el-border-color-light);
+  border-radius: var(--qt-radius-medium);
+  padding: var(--qt-space-1) 0;
+  font-family: Consolas, Monaco, Courier New, monospace;
+  font-size: var(--qt-font-size-secondary);
+  background-color: var(--el-fill-color-lighter);
+}
+
+.log-row {
+  display: flex;
+  align-items: flex-start;
+  padding: calc(var(--qt-space-1) / 2) var(--qt-space-3);
+  line-height: 1.6;
+  margin-top: calc(var(--qt-space-1) / 2);
+}
+
+/* 行号、时间与阶段保持宽度，正文占据剩余空间。 */
+.log-line-number {
+  width: 30px;
+  text-align: right;
+  color: var(--qt-text-secondary);
+  margin-right: var(--qt-space-2);
+  flex-shrink: 0;
+}
+
+.log-time-text {
+  color: var(--qt-text-primary);
+  margin-right: var(--qt-space-2);
+  flex-shrink: 0;
+}
+
+.log-level-text {
+  text-align: left;
+  color: var(--qt-text-regular);
+  margin-right: var(--qt-space-2);
+  flex-shrink: 0;
+}
+
+.log-stage-text {
+  color: var(--qt-text-regular);
+  margin-right: var(--qt-space-2);
+  flex-shrink: 0;
+}
+
+/* 保留日志换行并允许长文本折行，避免正文撑开弹窗。 */
+.log-content-text {
+  color: var(--qt-text-primary);
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.log-empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 200px;
+  color: var(--el-text-color-placeholder);
+}
+
+/* 错误和警告同时强调级别及正文，普通日志仅强调级别。 */
+.log-row.error .log-level-text,
+.log-row.error .log-content-text {
+  color: var(--qt-status-danger);
+}
+
+.log-row.warn .log-level-text,
+.log-row.warn .log-content-text {
+  color: var(--qt-status-warning);
+}
+
+.log-row.info .log-level-text,
+.log-row.debug .log-level-text {
+  color: var(--qt-primary);
+}
+
+.log-row.info .log-content-text,
+.log-row.debug .log-content-text {
+  color: var(--qt-text-primary);
+}
+
+/* 关键词使用强调色和字重，配合模板中的纯文本片段高亮。 */
+.highlight {
+  color: var(--el-color-danger);
+  font-weight: var(--qt-font-weight-bold);
+}
+
+.log-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+:global(.el-dialog.medium-dialog.run-log-dialog .el-dialog__body) {
+  padding: 15px 40px !important;
+}
+
+:global(.el-dialog.medium-dialog.run-log-dialog .el-dialog__footer) {
+  padding: 15px 20px;
+}

@@ -78,8 +78,7 @@
           </template>
 
           <qt-table v-bind="masterTableStore" ref="masterTableRef">
-            <template #modelInfo="{ row }"><audit-operation-cell kind="model" :row="row" scope="master" /></template>
-            <template #location="{ row }"><audit-operation-cell kind="location" :row="row" scope="master" /></template>
+            <template #modelInfo="{ row }"><audit-operation-cell kind="modelWithLocation" :row="row" scope="master" /></template>
             <template #masterData="{ row }"><audit-operation-cell kind="masterData"
                                                                   :row="row"
                                                                   scope="master"
@@ -125,8 +124,7 @@
           </template>
 
           <qt-table v-bind="modelTableStore" ref="modelTableRef">
-            <template #modelInfo="{ row }"><audit-operation-cell kind="model" :row="row" scope="model" /></template>
-            <template #location="{ row }"><audit-operation-cell kind="location" :row="row" scope="model" /></template>
+            <template #modelInfo="{ row }"><audit-operation-cell kind="modelWithLocation" :row="row" scope="model" /></template>
             <template #operationInfo="{ row }"><audit-operation-cell kind="operation" :row="row" scope="model" /></template>
             <template #operatorInfo="{ row }"><audit-operation-cell kind="operator" :row="row" scope="model" /></template>
             <template #action="{ row }">
@@ -353,7 +351,6 @@ function createAuditColumns() {
   return [
     { label: "编号", prop: "id", width: 90, minWidth: 90, align: "center", headerAlign: "center", sortable: "custom" },
     { label: "主数据模型", prop: "objectType", slot: "modelInfo", align: "left", minWidth: 400, showOverflowTooltip: { effect: "light" } },
-    { label: "归属位置", prop: "projectName", slot: "location", align: "left", minWidth: 240, showOverflowTooltip: { effect: "light" } },
     { label: "主数据", prop: "objectName", slot: "masterData", align: "left", minWidth: 360 },
     { label: "操作信息", prop: "type", slot: "operationInfo", align: "left", minWidth: 200 },
     { label: "操作人", prop: "operatorName", slot: "operatorInfo", align: "left", minWidth: 160 },

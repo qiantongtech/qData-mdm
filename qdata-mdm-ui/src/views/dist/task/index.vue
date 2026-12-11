@@ -70,29 +70,19 @@
             <div class="info-desc text-ellipsis">{{ row.remark || '-' }}</div>
           </div>
         </template>
-        <template #location="{ row }">
-          <div v-if="row.projectName || row.layerName" class="flex-column flex-column-gap">
+        <template #modelInfo="{ row }">
+          <div class="qt-table-info">
             <div class="qt-table-info__main">
-              <img :src="getProjectIcon(row.projectIcon)" alt="" />
-              <span class="text-ellipsis" :title="row.projectName || ''">{{ row.projectName || '-' }}</span>
+              <img v-if="row.modelId != null || row.modelName" :src="getModelIcon(modelDetails.get(String(row.modelId)))" alt="" class="info-icon" />
+              <span class="info-title text-ellipsis" :title="modelTitle(row)">{{ modelName(row) }}</span>
+              <dict-tag v-if="modelDetails.get(String(row.modelId))?.type" :options="MODEL_TYPE_OPTIONS" :value="modelDetails.get(String(row.modelId)).type" size="small" type="primary" />
+              <dict-tag v-if="modelVersion(row)" :value="modelVersion(row)" size="small" type="success" />
             </div>
-            <div v-if="row.layerName" class="text-ellipsis flex-center">
-              <dict-tag size="small" type="primary" :value="row.layerName" />
+            <div class="qt-table-info__main desc-text" :title="modelLocation(row)">
+              <img v-if="modelLocation(row)" :src="getProjectIcon(row.projectIcon)" alt="" class="info-icon" />
+              <span class="text-ellipsis">{{ modelLocation(row) || '-' }}</span>
             </div>
           </div>
-          <span v-else class="text-muted">-</span>
-        </template>
-        <template #modelName="{ row }">
-          <div v-if="row.modelName || row.modelId" class="qt-table-info">
-            <div class="qt-table-info__main">
-              <img :src="getModelIcon(modelDetails.get(String(row.modelId)) || {})" alt="" class="info-icon" />
-              <span class="info-title text-ellipsis" :title="modelTitle(row)">{{ modelTitle(row) }}</span>
-                <dict-tag v-if="modelDetails.get(String(row.modelId))?.type" :options="MODEL_TYPE_OPTIONS" :value="modelDetails.get(String(row.modelId)).type" size="small" type="primary" /> 
-              <dict-tag v-if="modelVersion(row)" :value="modelVersion(row)" size="small" type="info" />
-            </div>
-            <div class="info-desc text-ellipsis" :title="modelDetails.get(String(row.modelId))?.description || '-'">{{ modelDetails.get(String(row.modelId))?.description || '-' }}</div>
-          </div>
-          <span v-else>-</span>
         </template>
         <template #targetName="{ row }">
           <div class="task-icon-text">
@@ -230,9 +220,11 @@
   const modelOptions = ref([]);
   const models = ref([]);
   const modelDetails = computed(() => new Map(models.value.map(model => [String(model.id), model])));
+  const modelName = row => modelDetails.value.get(String(row.modelId))?.name || row.modelName || (row.modelId == null ? '-' : String(row.modelId));
+  const modelLocation = row => [row.projectName, row.layerName].filter(Boolean).join(' / ');
   const modelTitle = row => {
     const model = modelDetails.value.get(String(row.modelId));
-    const name = model?.name || row.modelName || String(row.modelId);
+    const name = modelName(row);
     return model?.code ? `${name} (${model.code})` : name;
   };
   const modelVersion = row => {
@@ -348,7 +340,7 @@
             }
         },
 
-      { label: "归属位置", prop: "projectName", minWidth: 160, align: "left", headerAlign: "left", slot: "location" },
+      { label: "主数据模型", prop: "modelId", minWidth: 280, align: "left", headerAlign: "left", slot: "modelInfo" },
       { label: "分发类型 / 接收接口", prop: "dataMode", minWidth: 255, align: "left", headerAlign: "left", slot: "distribution" },
       { label: "最近执行信息", prop: "lastRunTime", minWidth: 165, align: "left", headerAlign: "left", slot: "lastExecution", className: "last-execution-column", labelClassName: "last-execution-column", headerTooltip: "展示任务最近一次执行的状态、时间和耗时。", showHeaderTooltip: true },
       { label: "运行控制", prop: "status", minWidth: 165, align: "left", headerAlign: "left", slot: "status" },

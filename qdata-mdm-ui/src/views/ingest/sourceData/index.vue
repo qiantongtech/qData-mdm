@@ -95,12 +95,13 @@
                   <img :src="getModelIcon({ icon: row.modelIcon, type: row.modelType })" alt="" class="info-icon"/>
                   <span
                     class="info-title model-info-title text-ellipsis"
+                    :title="row.modelName ? formatEntityTitle(row.modelName, row.modelCode) : row.modelCode"
                     :role="row.modelId != null ? 'link' : undefined"
                     :tabindex="row.modelId != null ? 0 : undefined"
                     @click="openModelDetail(row)"
                     @keydown.enter="openModelDetail(row)"
                     @keydown.space.prevent="openModelDetail(row)"
-                  >{{ row.modelName ? formatEntityTitle(row.modelName, row.modelCode) : row.modelCode || '-' }}</span>
+                  >{{ row.modelName || row.modelCode || '-' }}</span>
                   <dict-tag v-if="row.modelType" :options="MODEL_TYPE_OPTIONS" :value="row.modelType" size="small" type="primary"/>
                   <dict-tag
                       v-if="row.modelVersionNo"
@@ -117,7 +118,10 @@
                       @keydown.space.prevent="openModelDetail(row, 'versions')"
                   />
                 </div>
-                <div class="info-desc text-ellipsis">{{ row.modelDescription || '-' }}</div>
+                <div class="qt-table-info__main desc-text" :title="modelLocations.get(String(row.modelId))?.label">
+                  <img v-if="modelLocations.get(String(row.modelId))?.label" :src="getProjectIcon(modelLocations.get(String(row.modelId)).icon)" alt="" class="info-icon"/>
+                  <span class="text-ellipsis">{{ modelLocations.get(String(row.modelId))?.label || '-' }}</span>
+                </div>
               </div>
             </template>
             <template #sourceSystemInfo="{ row }">
@@ -226,6 +230,19 @@ const sourceDataContainerRef = ref(null)
 const modelTreeRef = ref()
 // 页面自己取已发布模型树再交给 QtTree，树组件不再决定这里显示哪些业务数据。
 const {data: modelTreeData, loading: modelTreeLoading} = usePublishedModelTree(withModelTreeKeys)
+// 复用已发布模型树中的域和直接所属目录，无需逐条请求模型详情。
+const modelLocations = computed(() => {
+  const locations = new Map()
+  for (const project of modelTreeData.value) {
+    for (const layer of project.children || []) {
+      const location = {label: [project.name, layer.name].filter(Boolean).join(' / '), icon: project.icon}
+      for (const model of layer.children || []) {
+        if (model.modelId != null) locations.set(String(model.modelId), location)
+      }
+    }
+  }
+  return locations
+})
 const modelTreeProps = {label: 'name', children: 'children'}
 const modelTreeExpandedKeys = computed(() => modelTreeData.value.map(node => node.treeKey))
 const tableRef = ref()
@@ -454,9 +471,6 @@ function formatData(data, params) {
  */
 function buildTableColumns(modelColumns = []) {
   const businessColumns = modelColumns.map(buildBusinessColumn)
-  const overviewColumns = modelColumns.length
-      ? []
-      : [{label: '主数据模型', prop: 'modelName', minWidth: 160, align: 'center'}]
   return [
     {
       type: 'selection',
@@ -469,7 +483,6 @@ function buildTableColumns(modelColumns = []) {
     {label: '主数据模型', prop: 'modelName', slot: 'modelInfo', minWidth: 320, align: 'left', showOverflowTooltip: {effect: 'light'}},
     {label: '接入任务信息', prop: 'taskName', slot: 'taskInfo', minWidth: 280, align: 'left'},
     {label: '来源系统信息', prop: 'sourceSystemName', slot: 'sourceSystemInfo', minWidth: 280, align: 'left'},
-    ...overviewColumns,
     ...businessColumns,
     {label: '融合状态', prop: 'governanceStatus', slot: 'governanceStatus', width: 115, minWidth: 115, align: 'center'},
     {

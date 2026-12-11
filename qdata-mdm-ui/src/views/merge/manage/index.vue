@@ -74,30 +74,19 @@
               >{{ row.taskName }}</el-link>
               <span v-else class="qt-detail-link text-ellipsis" :title="getDisplayTitle(row.taskName)">{{ getDisplayTitle(row.taskName) ?? '-' }}</span>
             </template>
-            <template #location="{ row }">
-              <div v-if="getModelLocation(row).projectName || getModelDirectory(row)" class="qt-table-info flex-column-gap overflow-hidden">
-                <div class="qt-table-info__main">
-                  <img :src="getProjectIcon(getModelLocation(row).projectIcon)" alt="" class="info-icon" />
-                  <span class="text-ellipsis" :title="getModelLocation(row).projectName">{{ getModelLocation(row).projectName || '-' }}</span>
-                </div>
-                <div v-if="getModelDirectory(row)" class="text-ellipsis" :title="getModelDirectory(row)">
-                  <dict-tag size="small" type="primary" :value="getModelDirectory(row)" />
-                </div>
-              </div>
-              <span v-else class="model-location-empty">-</span>
-            </template>
             <template #modelInfo="{ row }">
               <div class="qt-table-info model-info">
                 <div class="qt-table-info__main">
                   <img :src="getModelIcon({ icon: row.modelIcon, type: row.modelType })" alt="" class="info-icon"/>
                   <span
                     class="info-title model-info-title text-ellipsis"
+                    :title="formatModelTitle(row)"
                     :role="row.modelId != null ? 'link' : undefined"
                     :tabindex="row.modelId != null ? 0 : undefined"
                     @click="openModelDetail(row)"
                     @keydown.enter="openModelDetail(row)"
                     @keydown.space.prevent="openModelDetail(row)"
-                  >{{ formatModelTitle(row) }}</span>
+                  >{{ row.modelName || row.modelCode || '-' }}</span>
                   <dict-tag
                     v-if="row.modelType"
                     :options="MODEL_TYPE_OPTIONS"
@@ -120,7 +109,10 @@
                     @keydown.space.prevent="openModelDetail(row, 'versions')"
                   />
                 </div>
-                <div class="info-desc text-ellipsis">{{ row.modelDescription || '-' }}</div>
+                <div class="qt-table-info__main desc-text" :title="getModelLocation(row).locationLabel">
+                  <img v-if="getModelLocation(row).locationLabel" :src="getProjectIcon(getModelLocation(row).projectIcon)" alt="" class="info-icon" />
+                  <span class="text-ellipsis">{{ getModelLocation(row).locationLabel || '-' }}</span>
+                </div>
               </div>
             </template>
             <template #sourceSystems="{ row }">
@@ -710,7 +702,6 @@ const tableStore = reactive({
     {label: '编号', prop: 'id', sortable: true, width: 60, minWidth: 60, align: 'center'},
     {label: '任务信息', property: 'taskName', info: { custom: 'taskInfoTitle', desc: 'remark' }, minWidth: 240, align: 'left'},
     {label: '主数据模型', prop: 'modelName', slot: 'modelInfo', minWidth: 260, align: 'left', showOverflowTooltip: {effect: 'light'}},
-    { label: '归属位置', prop: 'location', slot: 'location', minWidth: 190, align: 'left' },
     {label: '来源系统', prop: 'sourceSystems', slot: 'sourceSystems', minWidth: 280, align: 'left'},
     {label: '匹配概况', prop: 'ruleCount', slot: 'matchRules', minWidth: 300, align: 'left'},
     {label: '当前状态', prop: 'status', slot: 'status', width: 140, minWidth: 140, align: 'left'},
@@ -747,6 +738,7 @@ function normalizeModelTree(nodes = [], context = {}) {
     const layers = node.nodeType === 'layer' ? [...(context.layers || []), { name: node.name }] : (context.layers || [])
     return {
       ...node, projectName, projectIcon, layers,
+      locationLabel: [projectName, layers.at(-1)?.name].filter(Boolean).join(' / '),
       treeKey: `${node.nodeType}_${node.id}`,
       children: normalizeModelTree(node.children || [], { projectName, projectIcon, layers }),
     }
@@ -786,10 +778,6 @@ function resetTreeSelection() {
 const modelsById = computed(() => new Map(collectTreeModels(modelTreeData.value).map(node => [String(node.modelId), node])))
 function getModelLocation(row) {
   return modelsById.value.get(String(row.modelId)) || {}
-}
-
-function getModelDirectory(row) {
-  return getModelLocation(row).layers?.at(-1)?.name || ''
 }
 
 async function loadModelTree() {
@@ -2088,10 +2076,6 @@ watch(() => [route.query.id, route.query.step, route.query.view, route.query.pro
 </script>
 
 <style scoped>
-.model-location-empty {
-  color: var(--el-text-color-secondary);
-}
-
 .model-info {
   min-width: 0;
 }

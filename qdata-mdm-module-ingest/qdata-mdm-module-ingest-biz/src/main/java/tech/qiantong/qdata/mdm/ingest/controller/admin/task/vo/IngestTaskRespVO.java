@@ -79,6 +79,15 @@ public class IngestTaskRespVO extends IngestTaskSaveReqVO {
      */
     private String modelDescription;
 
+    /** 目标模型所属主数据域名称。 */
+    private String modelProjectName;
+
+    /** 目标模型所属主数据域图标。 */
+    private String modelProjectIcon;
+
+    /** 目标模型直接所属目录名称。 */
+    private String modelLayerName;
+
     /**
      * 目标模型最近一次成功发布的版本号。
      */

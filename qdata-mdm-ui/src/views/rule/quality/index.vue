@@ -75,24 +75,27 @@
           </template>
           <qt-table v-bind="tableStore" ref="tableRef">
             <template #modelInfo="{ row }">
-              <div v-if="row.modelName || row.modelCode" class="qt-table-info model-info">
+              <div class="qt-table-info model-info">
                 <div class="qt-table-info__main">
-                  <img :src="getModelIcon({ type: row.modelType, icon: row.modelIcon })" alt="" class="info-icon" />
+                  <img v-if="row.modelName || row.modelCode || row.modelId != null" :src="getModelIcon({ type: row.modelType, icon: row.modelIcon })" alt="" class="info-icon" />
                   <span
+                    v-if="row.modelName || row.modelCode"
+                    :title="getModelTitle(row)"
                     class="info-title model-info-title text-ellipsis"
                     role="link"
                     tabindex="0"
                     @click="openModelDetail(row)"
                     @keydown.enter="openModelDetail(row)"
                     @keydown.space.prevent="openModelDetail(row)"
-                  >{{ getModelTitle(row) }}</span>
+                  >{{ row.modelName || row.modelCode }}</span>
+                  <span v-else>{{ row.modelId != null ? `模型 ID：${row.modelId}` : '-' }}</span>
                   <dict-tag v-if="row.modelType" :options="model_type" :value="row.modelType" size="small" type="primary" />
                   <dict-tag
                     v-if="row.modelVersion"
                     class="ml4 pointer"
                     :value="row.modelVersion"
                     size="small"
-                    type="info"
+                    type="success"
                     role="link"
                     tabindex="0"
                     @click="openModelDetail(row, 'versions')"
@@ -100,24 +103,13 @@
                     @keydown.space.prevent="openModelDetail(row, 'versions')"
                   />
                 </div>
-                <div class="info-desc text-ellipsis">{{ row.modelDescription || "-" }}</div>
+                <div class="qt-table-info__main desc-text" :title="ruleLocation(row)">
+                  <img v-if="row.projectName || row.layerName" :src="getProjectIcon(row.projectIcon)" alt="" class="info-icon" />
+                  <span class="text-ellipsis">{{ ruleLocation(row) || '-' }}</span>
+                </div>
               </div>
-              <span v-else>{{ row.modelId != null ? `模型 ID：${row.modelId}` : '-' }}</span>
             </template>
 
-            <template #location="{ row }">
-              <!-- 目录按从父到子的顺序返回，最后一项就是模型直接所属的目录。 -->
-              <div v-if="row.projectName || row.layers?.length" class="flex-column flex-column-gap">
-                <div class="qt-table-info__main">
-                  <img :src="getProjectIcon(row.projectIcon)" alt=""/>
-                  <span class="text-ellipsis" :title="row.projectName || ''">{{ row.projectName || '-' }}</span>
-                </div>
-                <div v-if="row.layerName" class="text-ellipsis flex-center">
-                  <dict-tag size="small" type="primary" :value="row.layerName"/>
-                </div>
-              </div>
-              <span v-else class="text-muted">-</span>
-            </template>
             <template #responsibleUser="{ row }">
               <!-- 这里只保存用户 ID，姓名和电话统一从公共用户列表取，列表每行不单独请求。 -->
               <div class="flex-column overflow-hidden">
@@ -916,8 +908,7 @@ const tableStore = reactive({
         ],
       }, align: "left"
     },
-    {label: "主数据模型", prop: "modelId", slot: "modelInfo", minWidth: 360, align: "left", showOverflowTooltip: { effect: "light" }},
-    {label: "归属位置", prop: "projectName", slot: "location", minWidth: 210, align: "left"},
+    {label: "主数据模型", prop: "modelId", slot: "modelInfo", minWidth: 280, align: "left", showOverflowTooltip: { effect: "light" }},
     {label: "规则类型", prop: "ruleType", dict: "rule_rulequality_type", minWidth: 150, align: "left"},
     {label: "参与字段", prop: "modelFieldId", slot: "modelFieldId", minWidth: 180, align: "left"},
     {label: "判断规则", prop: "ruleConfig", slot: "ruleConfig", minWidth: 230, align: "left"},
@@ -1057,6 +1048,10 @@ function loadModelFields(modelId, retry = false) {
 
 function getModelLabel(modelId) {
   return getModelOption(modelId)?.label || modelId || "-";
+}
+
+function ruleLocation(row) {
+  return [row.projectName, row.layerName].filter(Boolean).join(" / ");
 }
 
 function getModelTitle(row) {
