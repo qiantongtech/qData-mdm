@@ -26,7 +26,7 @@
   接入任务配置向导：维护基础信息、数据获取、唯一标识、字段映射及调度配置。
 -->
 <template>
-  <div v-loading="loading" class="app-container task-config" ref="app-container">
+  <div v-loading="loading" class="app-container task-config">
     <detail-info v-if="readonly"
                  :data="form"
                  :header="{ nameKey: 'name', statusKey: 'status', statusOptions: TASK_STATUSES }"
@@ -398,33 +398,8 @@
                   />
                 </el-select>
               </qt-form-item>
-            <div v-show="activeStep === 2" class="column-form row-full schedule-content">
-              <div class="h2-titles row-full">调度周期
-              </div>
-              <qt-form-item label="执行方式" label-width="auto"
-                            tip="手动执行：由用户按需手动触发任务执行；Cron 表达式：按配置的周期规则自动执行任务。"
-              >
-                <el-radio-group v-model="form.triggerType">
-                  <el-radio value="MANUAL">手动执行</el-radio>
-                  <el-radio value="SCHEDULED">Cron 表达式</el-radio>
-                </el-radio-group>
-              </qt-form-item>
-              <qt-form-item v-if="form.triggerType === 'SCHEDULED'"
-                            label="调度周期"
-                            label-width="auto"
-                            class="row-full"
-                            required
-              >
-                <el-input
-                    v-model="form.cronExpression"
-                    maxlength="120"
-                    placeholder="请输入调度周期"
-                >
-                  <template #append>
-                    <el-button type="primary" @click="openCronGenerator">配置</el-button>
-                  </template>
-                </el-input>
-              </qt-form-item>
+            <div v-show="activeStep === 2" class="column-form row-full">
+              <task-schedule v-model:mode="form.triggerType" v-model:expression="form.cronExpression" />
               <div class="h2-titles row-full">异常处理策略
               </div>
               <div class="tactics-content row-full">
@@ -536,19 +511,6 @@
         </div>
       </div>
     </div>
-    <el-dialog
-        v-model="cronDialogVisible"
-        title="Cron 表达式生成器"
-        width="860px"
-        :append-to="$refs['app-container']"
-        destroy-on-close
-    >
-      <crontab
-          :expression="cronExpressionDraft"
-          @hide="cronDialogVisible = false"
-          @fill="fillCronExpression"
-      />
-    </el-dialog>
   </div>
 </template>
 
@@ -560,7 +522,7 @@ import {useRoute, useRouter} from 'vue-router';
 import Steps from '@/components/Steps/index.vue';
 import DetailInfo from '@/components/DetailInfo/index.vue';
 import GuideTipPanel from '@/components/GuideTip/GuideTipPanel.vue';
-import Crontab from '@/components/Crontab/index.vue';
+import TaskSchedule from '@/components/TaskSchedule/index.vue';
 import {usePageRefresh} from '@/composables/usePageRefresh';
 import errorStrategyIcon from '@/assets/modules/ingest/icons/task/error-strategy.svg';
 import errorStrategyActiveIcon from '@/assets/modules/ingest/icons/task/error-strategy-active.svg';
@@ -658,8 +620,6 @@ const loading = ref(false);
 const saving = ref(false);
 const previewing = ref(false);
 const uploading = ref(false);
-const cronDialogVisible = ref(false);
-const cronExpressionDraft = ref('');
 const sources = ref([]);
 const userOptions = ref([]);
 const models = ref([]);
@@ -896,21 +856,6 @@ function handleTypeChange() {
   form.ingestMode = form.type === 'DATABASE' ? 'FULL' : null;
 }
 
-/** 将当前 Cron 复制到草稿后打开表达式生成器。 */
-function openCronGenerator() {
-  cronExpressionDraft.value = form.cronExpression || '';
-  cronDialogVisible.value = true;
-}
-
-/**
- * 回填生成的 Cron 表达式并关闭弹窗。
- * @param {string} value Cron 表达式。
- */
-function fillCronExpression(value) {
-  form.cronExpression = value;
-  cronDialogVisible.value = false;
-}
-
 /** 切换连接后清空库表及字段选择，再加载可选数据表。 */
 function handleDatabaseChange() {
   form.dbConfig.sourceSchema = '';
@@ -1138,7 +1083,7 @@ function validateStage(step) {
       throw new Error('请完善值映射配置');
   } else if (step === 4) {
     if (form.triggerType === 'SCHEDULED' && !form.cronExpression?.trim())
-      throw new Error('请输入调度周期');
+      throw new Error('请配置调度周期');
   }
 }
 
@@ -1539,18 +1484,6 @@ function goBack() {
   padding: calc(var(--qt-space-4) * 2) var(--qt-space-5);
   text-align: center;
   color: var(--qt-text-secondary);
-}
-
-.schedule-content :deep(.el-input-group__append) {
-  padding: 0;
-}
-
-.schedule-content :deep(.el-input-group__append .el-button) {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--qt-text-inverse);
-  background-color: var(--qt-primary);
 }
 
 /* 操作区固定在配置卡片底部，保持切换步骤和保存入口可见。 */

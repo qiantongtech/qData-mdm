@@ -27,6 +27,7 @@ package tech.qiantong.qdata.mdm.model.service.encoding.impl;
 import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -211,11 +212,17 @@ public class ModelEncodingServiceImpl extends ServiceImpl<ModelEncodingMapper, M
 
     @Override
     public int updateModelEncoding(ModelEncodingSaveReqVO updateReqVO) {
-        // 相关校验
-
-        // 更新编码方案
         ModelEncodingDO updateObj = BeanUtils.toBean(updateReqVO, ModelEncodingDO.class);
-        return modelEncodingMapper.updateById(updateObj);
+        // 当前版本仅由版本管理维护，编辑方案时不能用旧表单覆盖版本指针。
+        updateObj.setCurrentVersionId(null);
+        int updated = modelEncodingMapper.update(updateObj, new UpdateWrapper<ModelEncodingDO>()
+                .eq("id", updateObj.getId())
+                .and(w -> w.isNull("current_version_id").or().notInSql("current_version_id",
+                        "SELECT id FROM model_encoding_version WHERE status = 3 AND del_flag = 0")));
+        if (updated == 0 && hasPublishedVersion(Collections.singletonList(updateObj.getId()))) {
+            throw new ServiceException("编码方案当前版本生效中，请先停用后再修改", HttpStatus.WARN);
+        }
+        return updated;
     }
 
     @Override

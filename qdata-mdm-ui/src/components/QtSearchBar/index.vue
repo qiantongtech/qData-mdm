@@ -249,9 +249,8 @@ function getActionWidth(includeExpand = true) {
   );
 }
 
-function calculateVisibleCount() {
+function calculateVisibleCount(availableWidth) {
   const itemCount = props.items.length;
-  const availableWidth = getFormAvailableWidth();
   const columnGap = getFormColumnGap();
 
   if (!itemCount) {
@@ -259,9 +258,6 @@ function calculateVisibleCount() {
     store.expand = false;
     return;
   }
-
-  // 页面尚未显示或条件还没量完时，保留上一轮结果，等拿到真实宽度再调整。
-  if (!availableWidth || itemWidthCache.length !== itemCount) return;
 
   store.visibleCount = getVisibleSearchCount({
     itemWidths: itemWidthCache,
@@ -333,13 +329,21 @@ async function measureLayout() {
   await nextTick();
   if (version !== measurementVersion) return;
 
+  // 隐藏页签内的控件宽度为 0，等表单可见后再测量，避免展开时误判为一行能放下。
+  const availableWidth = getFormAvailableWidth();
+  if (!availableWidth) {
+    itemWidthCache = [];
+    measuring.value = false;
+    return;
+  }
+
   itemWidthCache = props.items.map((_, index) => getOuterWidth(itemRefs.value[index]));
 
   // 两种按钮组合都要量：全部展开得下时，不应额外预留“展开”按钮的空间。
   actionWidth = getActionWidth(false);
   expandedActionWidth = getActionWidth();
 
-  calculateVisibleCount();
+  calculateVisibleCount(availableWidth);
   measuring.value = false;
   await ensureActionVisible();
 }
@@ -348,7 +352,13 @@ async function measureLayout() {
 function scheduleCalculate() {
   cancelAnimationFrame(resizeFrame);
   resizeFrame = requestAnimationFrame(() => {
-    calculateVisibleCount();
+    const availableWidth = getFormAvailableWidth();
+    if (!availableWidth) return;
+    if (itemWidthCache.length !== props.items.length) {
+      measureLayout();
+      return;
+    }
+    calculateVisibleCount(availableWidth);
     ensureActionVisible();
   });
 }

@@ -130,6 +130,7 @@
                   link
                   type="primary"
                   icon="Edit"
+                  :disabled="isEditDisabled(row)"
                   @click="handleUpdate(row)"
               >修改
               </el-button>
@@ -173,6 +174,7 @@
 /** @description 模型目录树列表，按主数据域查询与维护目录。 */
 import {reactive} from "vue";
 import {useUserDirectory} from '@/store/system/userDirectory';
+import { useModelEditState } from "@/views/model/useModelEditState";
 
 import {checkPermi} from "@/utils/permission";
 import QtTree from "@/components/QtTree";
@@ -191,7 +193,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['changed']);
 const {proxy} = getCurrentInstance();
-const statusChanging = reactive(new Set());
+const { statusChanging, isEditDisabled } = useModelEditState();
 
 const modelProjectTreeRef = ref(null);
 const projectOptions = ref([]);
@@ -389,6 +391,7 @@ async function handleAdd(row) {
 
 /** 修改按钮操作 */
 function handleUpdate(row) {
+  if (isEditDisabled(row)) return;
   return openLayerDialog({
     title: "修改模型目录",
     ...row,

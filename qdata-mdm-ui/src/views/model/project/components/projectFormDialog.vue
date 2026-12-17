@@ -229,6 +229,10 @@ async function openDialog(id, detail = false) {
 
   if (id) {
     const response = await getProject(id);
+    if (!detail && response.data.validFlag === true) {
+      proxy.$modal.msgWarning("主数据域已启用，请先停用后再修改");
+      return;
+    }
     // 旧记录可能没有图标或负责人；统一空值，并让负责人 ID 与下拉选项的字符串类型一致。
     initialValidFlag = response.data.validFlag === true;
     form.value = {

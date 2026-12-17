@@ -47,7 +47,7 @@
     </detail-info>
     <div class="pagecont-bottom">
       <rule-detail-tabs
-          v-if="detail.modelId"
+          v-if="detail.id"
           :key="detail.id"
           :model-id="detail.modelId"
           :selected-field-ids="selectedFieldIds"

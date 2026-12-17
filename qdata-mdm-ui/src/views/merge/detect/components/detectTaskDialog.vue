@@ -253,33 +253,12 @@
             </div>
           </section>
         </template>
-        <div class="column-form row-full schedule-content">
-          <div class="h2-title row-full">调度周期</div>
-          <qt-form-item label="执行方式" label-width="auto">
-            <el-radio-group v-model="form.triggerType">
-              <el-radio value="MANUAL">手动执行</el-radio>
-              <el-radio value="SCHEDULED">Cron 表达式</el-radio>
-            </el-radio-group>
-          </qt-form-item>
-          <qt-form-item
-              v-if="form.triggerType === 'SCHEDULED'"
-              label="调度周期"
-              prop="cronExpression"
-              label-width="auto"
-              class="row-full"
-              required
-          >
-            <el-input
-                v-model="form.cronExpression"
-                maxlength="128"
-                placeholder="请输入调度周期"
-            >
-              <template #append>
-                <el-button type="primary" @click="openCronGenerator">配置</el-button>
-              </template>
-            </el-input>
-          </qt-form-item>
-        </div>
+        <task-schedule
+          v-model:mode="form.triggerType"
+          v-model:expression="form.cronExpression"
+          expression-prop="cronExpression"
+          :maxlength="128"
+        />
       </el-form>
 
       <template #footer>
@@ -295,19 +274,6 @@
         </div>
       </template>
     </el-dialog>
-    <el-dialog
-        v-model="cronDialogVisible"
-        title="Cron 表达式生成器"
-        width="860px"
-        :append-to="$refs['app-container']"
-        destroy-on-close
-    >
-      <crontab
-          :expression="cronExpressionDraft"
-          @hide="cronDialogVisible = false"
-          @fill="fillCronExpression"
-      />
-    </el-dialog>
   </div>
 </template>
 
@@ -316,7 +282,7 @@ import { getModelIcon } from "@/utils/imageUrl";
 import { computed, getCurrentInstance, nextTick, reactive, ref, watch } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 
-import Crontab from '@/components/Crontab/index.vue'
+import TaskSchedule from '@/components/TaskSchedule/index.vue'
 import { getSourceDataModelColumns } from '@/api/ingest/LOG'
 import { previewMergeScope, saveMergeDetectTask, updateMergeDetectTask } from '@/api/merge/detect'
 import { listRulematch } from '@/api/rule/match/match'
@@ -359,8 +325,6 @@ const visibleDialog = computed({
 
 const formRef = ref()
 const submitLoading = ref(false)
-const cronDialogVisible = ref(false)
-const cronExpressionDraft = ref('')
 const modelOptions = ref([])
 const modelTree = ref([])
 const selectedProjectId = ref()
@@ -490,7 +454,7 @@ const rules = computed(() => ({
       ? [{ required: true, type: 'array', min: 1, message: '请选择来源系统', trigger: 'change' }]
       : [],
   cronExpression: form.triggerType === 'SCHEDULED'
-      ? [{ required: true, whitespace: true, message: '请输入调度周期', trigger: 'blur' }]
+      ? [{ required: true, whitespace: true, message: '请配置调度周期', trigger: ['blur', 'change'] }]
       : [],
 }))
 
@@ -652,16 +616,6 @@ function buildScopePayload() {
     if (range[1]) payload.receiveEndTime = range[1]
   }
   return payload
-}
-
-function openCronGenerator() {
-  cronExpressionDraft.value = form.cronExpression || ''
-  cronDialogVisible.value = true
-}
-
-function fillCronExpression(value) {
-  form.cronExpression = value
-  cronDialogVisible.value = false
 }
 
 /**
@@ -878,13 +832,9 @@ const responsiblePhone = computed(() => getResponsiblePhone(form.responsibleUser
   width: 100%;
 }
 
-.result-section,
-.schedule-content {
+.result-section {
   min-width: 0;
   margin-top: 8px;
-}
-
-.result-section {
   display: grid;
   gap: 12px;
   grid-template-columns: minmax(0, 1fr);
@@ -904,10 +854,6 @@ const responsiblePhone = computed(() => getResponsiblePhone(form.responsibleUser
 
 .preview-table-wrap :deep(.qt-table--pagination) {
   padding: 12px 0 0;
-}
-
-.schedule-content {
-  row-gap: 12px;
 }
 
 .source-option {
@@ -947,15 +893,4 @@ const responsiblePhone = computed(() => getResponsiblePhone(form.responsibleUser
   object-fit: contain;
 }
 
-.schedule-content :deep(.el-input-group__append) {
-  padding: 0;
-}
-
-.schedule-content :deep(.el-input-group__append .el-button) {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--qt-text-inverse);
-  background-color: var(--qt-primary);
-}
 </style>

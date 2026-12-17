@@ -92,6 +92,7 @@
             link
             type="primary"
             icon="Edit"
+            :disabled="isEditDisabled(row)"
             @click="handleUpdate(row)"
           >修改
           </el-button>
@@ -185,6 +186,7 @@
 <script setup name="DictType">
 /** @description 参考数据类型列表，负责查询、维护与导入导出。 */
 import { checkPermi } from "@/utils/permission";
+import { useModelEditState } from "@/views/model/useModelEditState";
 import {
   listType,
   getType,
@@ -198,7 +200,7 @@ import TypeFormDialog from "./components/typeFormDialog.vue";
 import { trimText, validatePattern, validateTrimmedRequired } from "@/utils/validate.js";
 
 const { proxy } = getCurrentInstance();
-const statusChanging = reactive(new Set());
+const { statusChanging, isEditDisabled } = useModelEditState();
 
 const open = ref(false);
 const tableRef = ref(null);
@@ -404,9 +406,15 @@ function handleAdd() {
 
 /** 修改按钮操作 */
 function handleUpdate(row) {
+  if (isEditDisabled(row)) return;
   reset();
   const _id = row.id || ids.value;
   getType(_id).then(response => {
+    if (response.data.validFlag === true) {
+      proxy.$modal.msgWarning("参考数据集合已启用，请先停用后再修改");
+      refreshList();
+      return;
+    }
     form.value = response.data;
     open.value = true;
     title.value = "修改参考数据";
