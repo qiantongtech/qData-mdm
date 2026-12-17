@@ -341,8 +341,8 @@ export const guideTipConfig = {
     // 操作审计
     // 我的申请
     'master/change/request.list': {
-        title: '<strong>我的申请</strong> — 查看本人提交的主数据维护申请',
-        content: `支持按申请类型和处理进度筛选，点击“详情”查看申请内容、审批进度及结果。审批中且未执行的申请可撤回；已驳回、已撤回或已终止且未执行的申请可重新申请。操作按钮按账号权限展示，不满足操作条件时置灰。维护申请需在对应主数据工作区发起。
+        title: '<strong>我的申请</strong> — 跟踪主数据维护申请',
+        content: `我的申请用于集中查看和跟踪主数据维护申请，支持查看申请详情、审批进度及处理结果。符合条件的申请可撤回或重新申请，新增、修改等维护申请需在对应主数据工作区发起。
         <a href="${DOCS_BASE_URL}/qData-mdm/user/master-data/my-applications.html" target="_blank">查看帮助文档</a>`,
             type: 'remind', version: '1.1'
     },

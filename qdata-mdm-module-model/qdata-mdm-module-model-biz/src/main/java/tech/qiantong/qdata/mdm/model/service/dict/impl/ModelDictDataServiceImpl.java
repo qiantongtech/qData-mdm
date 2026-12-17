@@ -26,6 +26,7 @@ package tech.qiantong.qdata.mdm.model.service.dict.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -53,6 +54,7 @@ import tech.qiantong.qdata.mdm.model.dal.mapper.dict.ModelDictTypeMapper;
 import tech.qiantong.qdata.mdm.model.dal.mapper.base.ModelBaseMapper;
 import tech.qiantong.qdata.mdm.model.service.base.IModelColumnService;
 import tech.qiantong.qdata.mdm.model.service.dict.IModelDictDataService;
+import tech.qiantong.qdata.mdm.model.util.ModelEditGuard;
 
 import javax.annotation.Resource;
 import java.util.ArrayList;
@@ -208,7 +210,8 @@ public class ModelDictDataServiceImpl extends ServiceImpl<ModelDictDataMapper, M
     @Override
     public int updateModelDictData(ModelDictDataSaveReqVO request) {
         validateCode(request);
-        return modelDictDataMapper.updateById(BeanUtils.toBean(request, ModelDictDataDO.class));
+        ModelDictDataDO item = BeanUtils.toBean(request, ModelDictDataDO.class);
+        return ModelEditGuard.updateIfDisabled(modelDictDataMapper, item.getId(), item, new UpdateWrapper<>(), "参考数据项");
     }
 
     private void validateCode(ModelDictDataSaveReqVO request) {

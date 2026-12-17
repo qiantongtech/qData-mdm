@@ -45,6 +45,7 @@ import tech.qiantong.qdata.mdm.rule.api.rule.dto.RuleModelRulesRespDTO;
 import tech.qiantong.qdata.mdm.rule.api.service.rule.RuleModelApi;
 
 import tech.qiantong.qdata.mdm.model.util.ModelCodeGuard;
+import tech.qiantong.qdata.mdm.model.util.ModelEditGuard;
 
 import javax.annotation.Resource;
 
@@ -151,8 +152,10 @@ public class ModelProjectServiceImpl extends ServiceImpl<ModelProjectMapper, Mod
         validateUniqueCode(updateReqVO.getCode(), updateReqVO.getId());
         ModelProjectDO updateObj = BeanUtils.toBean(updateReqVO, ModelProjectDO.class);
         // 显式写入空值，支持清空负责人。
-        return ModelCodeGuard.PROJECT.write(updateObj.getCode(), () -> modelProjectMapper.update(updateObj, new UpdateWrapper<ModelProjectDO>()
-                .eq("id", updateReqVO.getId()).set(updateReqVO.getResponsibleUserId() == null, "responsible_user_id", null)));
+        UpdateWrapper<ModelProjectDO> update = new UpdateWrapper<ModelProjectDO>()
+                .set(updateReqVO.getResponsibleUserId() == null, "responsible_user_id", null);
+        return ModelCodeGuard.PROJECT.write(updateObj.getCode(), () ->
+                ModelEditGuard.updateIfDisabled(modelProjectMapper, updateObj.getId(), updateObj, update, "主数据域"));
     }
 
     private void validateUniqueCode(String code, Long id) {

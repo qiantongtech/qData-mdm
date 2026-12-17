@@ -250,6 +250,7 @@ function handleAdd() {
 
 /** 修改按钮操作 */
 function handleUpdate(row) {
+  if (Number(row.version?.status) === 3) return;
   encodingDialogRef.value.openDialog(row.id || ids.value);
 }
 

@@ -131,7 +131,7 @@
               </div>
             </template>
             <template #scopeSchedule="{ row }">
-              <div class="flex-column task-schedule overflow-hidden">
+              <div class="flex-column task-schedule-summary overflow-hidden">
                 <div>
                   <dict-tag :options="dataScopeTypeOptions" :value="row.dataScopeType" size="small"/>
                 </div>
@@ -241,7 +241,8 @@
             <el-button :disabled="form.status === '1'"
                        :title="form.status === '1' ? '请先关闭质量任务再修改配置' : ''"
                        @click="readonly = false"
-                       v-hasPermi="['quality:task:edit']">修改</el-button>
+                       v-hasPermi="['quality:task:edit']"
+            >修改</el-button>
             <el-button type="primary" @click="executeOnce(form)">执行一次</el-button>
           </div>
         </div>
@@ -392,24 +393,6 @@
             <el-radio label="2">按条件筛选</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="执行方式" prop="executionMode">
-          <el-radio-group v-model="form.executionMode">
-            <el-radio label="manual">手动执行</el-radio>
-            <el-radio label="cron">Cron 表达式</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item v-if="form.executionMode === 'cron'"
-                      label="调度周期"
-                      prop="scheduleExpression"
-                      class="schedule-field"
-                      required
-        >
-          <el-input v-model="form.scheduleExpression" maxlength="120" placeholder="请输入调度周期">
-            <template #append>
-              <el-button type="primary" @click="openSchedulePicker">配置</el-button>
-            </template>
-          </el-input>
-        </el-form-item>
         <div v-if="form.dataScopeType === '2'" class="condition-panel row-full">
           <template v-if="form.legacyScope">
             <el-alert title="此任务使用旧版筛选配置，保存时将保留原配置。重新配置后可使用多条件筛选。"
@@ -486,6 +469,14 @@
             placeholder="请输入描述"
           />
         </qt-form-item>
+        <task-schedule
+          v-model:mode="form.executionMode"
+          v-model:expression="form.scheduleExpression"
+          mode-prop="executionMode"
+          expression-prop="scheduleExpression"
+          manual-value="manual"
+          scheduled-value="cron"
+        />
         <div class="h2-title row-full">质量规则</div>
         <el-alert v-if="rulesError"
                   class="row-full"
@@ -570,26 +561,13 @@
       </template>
     </el-dialog>
     <run-history-dialog ref="runHistoryRef"/>
-
-    <el-dialog v-model="openCron"
-               title="Cron 表达式生成器"
-               width="860px"
-               :append-to="$refs['app-container']"
-               destroy-on-close
-    >
-      <crontab v-if="openCron"
-               :expression="cronExpression"
-               @hide="openCron = false"
-               @fill="fillSchedule"
-      />
-    </el-dialog>
   </div>
 </template>
 
 <script setup name="Qualitytask">
 import {ref, reactive, computed, getCurrentInstance, nextTick, watch} from 'vue';
 import {useRoute, useRouter} from 'vue-router';
-import Crontab from '@/components/Crontab/index.vue';
+import TaskSchedule from '@/components/TaskSchedule/index.vue';
 import QtTree from '@/components/QtTree/index.vue';
 import StatusTag from '@/components/StatusTag/index.vue';
 import RunHistoryDialog from '@/views/quality/taskInstance/RunHistoryDialog.vue';
@@ -796,24 +774,6 @@ const responsibleUserOptions = computed(() => {
   }
   return users;
 });
-const openCron = ref(false);
-const cronExpression = ref('');
-
-function isCronExpression(value) {
-  return [6, 7].includes(String(value || '').trim().split(/\s+/).length);
-}
-
-function openSchedulePicker() {
-  cronExpression.value = isCronExpression(form.value.scheduleExpression) ? form.value.scheduleExpression : '';
-  openCron.value = true;
-}
-
-function fillSchedule(value) {
-  form.value.scheduleExpression = value.trim();
-  openCron.value = false;
-  nextTick(() => formRef.value?.validateField('scheduleExpression'));
-}
-
 const qualityRules = ref([]);
 const rulesLoading = ref(false);
 const rulesError = ref(false);
@@ -918,8 +878,7 @@ const validation = {
   dataScopeType: [{required: true, message: '请选择检测范围', trigger: 'change'}],
   executionMode: [{required: true, message: '请选择执行方式', trigger: 'change'}],
   scheduleExpression: [{
-    validator: (_, value, callback) => callback(form.value.executionMode === 'cron' && !value?.trim() ? new Error('请输入调度周期') : undefined),
-    trigger: 'blur'
+    required: true, whitespace: true, message: '请配置调度周期', trigger: ['blur', 'change']
   }],
 };
 
@@ -1408,7 +1367,7 @@ const selectedModelOption = computed(() => modelOptions.find(item => String(item
   font-size: 12px;
 }
 
-.task-schedule {
+.task-schedule-summary {
   font-size: 14px;
   gap: 7px;
 }
@@ -1505,18 +1464,6 @@ const selectedModelOption = computed(() => modelOptions.find(item => String(item
 
 .condition-panel .el-form-item {
   margin-bottom: 0;
-}
-
-.schedule-field :deep(.el-input-group__append) {
-  padding: 0;
-}
-
-.schedule-field :deep(.el-input-group__append .el-button) {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--qt-text-inverse);
-  background-color: var(--qt-primary);
 }
 
 .condition-heading, .condition-actions {

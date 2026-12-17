@@ -71,6 +71,7 @@
             link
             type="primary"
             icon="Edit"
+            :disabled="isEditDisabled(row)"
             @click="handleUpdate(row)"
           >修改
           </el-button>
@@ -177,6 +178,7 @@
 /** @description 主数据域列表，负责查询、维护及状态管理。 */
 import { checkPermi } from "@/utils/permission";
 import { useUserDirectory } from '@/store/system/userDirectory';
+import { useModelEditState } from "@/views/model/useModelEditState";
 import { listProject, delProject, updateProjectStatus } from "@/api/model/project/project";
 import { getProjectIcon } from "@/utils/imageUrl";
 import ProjectFormDialog from "./components/projectFormDialog.vue";
@@ -186,7 +188,7 @@ import { listLayer } from "@/api/model/layer/layer.js";
 const { getResponsibleName, getResponsiblePhone } = useUserDirectory();
 
 const { proxy } = getCurrentInstance();
-const statusChanging = reactive(new Set());
+const { statusChanging, isEditDisabled } = useModelEditState();
 
 const ids = ref([]);
 const projectDialogRef = ref();
@@ -329,6 +331,7 @@ function handleAdd() {
 
 /** 修改按钮操作 */
 function handleUpdate(row) {
+  if (isEditDisabled(row)) return;
   projectDialogRef.value.openDialog(row.id || ids.value);
 }
 
