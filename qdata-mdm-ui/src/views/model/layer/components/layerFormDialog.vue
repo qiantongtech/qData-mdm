@@ -323,6 +323,10 @@ async function openDialog(row) {
     row.id == null ? null : getLayer(row.id),
   ]);
   if (request !== dialogRequest || (row.id != null && !response?.data)) return;
+  if (!row.readonly && response?.data?.validFlag === true) {
+    proxy.$modal.msgWarning("模型目录已启用，请先停用后再修改");
+    return;
+  }
   model_layer_max_depth.value = depth;
   if (!maxLayerDepth.value) {
     proxy.$modal.msgError('请先配置模型分层最大深度字典');

@@ -43,6 +43,7 @@ import tech.qiantong.qdata.mdm.model.dal.mapper.layer.ModelLayerMapper;
 import tech.qiantong.qdata.mdm.model.service.layer.IModelLayerService;
 
 import tech.qiantong.qdata.mdm.model.util.ModelCodeGuard;
+import tech.qiantong.qdata.mdm.model.util.ModelEditGuard;
 
 import javax.annotation.Resource;
 import java.util.ArrayList;
@@ -134,9 +135,10 @@ public class ModelLayerServiceImpl extends ServiceImpl<ModelLayerMapper, ModelLa
 
         // 更新模型目录层级
         ModelLayerDO updateObj = BeanUtils.toBean(updateReqVO, ModelLayerDO.class);
-        return ModelCodeGuard.LAYER.write(updateObj.getCode(), () -> modelLayerMapper.update(updateObj, new UpdateWrapper<ModelLayerDO>()
-                .eq("id", updateReqVO.getId())
-                .set(updateReqVO.getResponsibleUserId() == null, "responsible_user_id", null)));
+        UpdateWrapper<ModelLayerDO> update = new UpdateWrapper<ModelLayerDO>()
+                .set(updateReqVO.getResponsibleUserId() == null, "responsible_user_id", null);
+        return ModelCodeGuard.LAYER.write(updateObj.getCode(), () ->
+                ModelEditGuard.updateIfDisabled(modelLayerMapper, updateObj.getId(), updateObj, update, "模型目录"));
     }
 
     /** 顶级节点不计层数；移动目录时连同其所有后代一起校验。 */

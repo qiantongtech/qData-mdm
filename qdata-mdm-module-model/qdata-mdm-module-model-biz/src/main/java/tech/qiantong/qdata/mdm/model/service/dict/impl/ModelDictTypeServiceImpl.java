@@ -25,6 +25,7 @@
 package tech.qiantong.qdata.mdm.model.service.dict.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,7 @@ import tech.qiantong.qdata.mdm.model.service.dict.IModelDictDataService;
 import tech.qiantong.qdata.mdm.model.service.dict.IModelDictTypeService;
 
 import tech.qiantong.qdata.mdm.model.util.ModelCodeGuard;
+import tech.qiantong.qdata.mdm.model.util.ModelEditGuard;
 
 import javax.annotation.Resource;
 import javax.validation.ConstraintViolation;
@@ -100,7 +102,8 @@ public class ModelDictTypeServiceImpl extends ServiceImpl<ModelDictTypeMapper, M
         ModelCodeGuard.DICT_TYPE.lockTransaction();
         validateCode(request);
         ModelDictTypeDO type = BeanUtils.toBean(request, ModelDictTypeDO.class);
-        return ModelCodeGuard.DICT_TYPE.write(type.getCode(), () -> modelDictTypeMapper.updateById(type));
+        return ModelCodeGuard.DICT_TYPE.write(type.getCode(), () ->
+                ModelEditGuard.updateIfDisabled(modelDictTypeMapper, type.getId(), type, new UpdateWrapper<>(), "参考数据集合"));
     }
 
     private void validateCode(ModelDictTypeSaveReqVO request) {

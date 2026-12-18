@@ -191,6 +191,10 @@ async function openDialog(id, detail = false) {
 
   if (id) {
     const response = await getEncoding(id);
+    if (!detail && Number(response.data.version?.status) === 3) {
+      proxy.$modal.msgWarning("编码方案当前版本生效中，请先停用后再修改");
+      return;
+    }
     form.value = response.data;
   }
   visible.value = true;

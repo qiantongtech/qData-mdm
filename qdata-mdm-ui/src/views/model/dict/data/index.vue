@@ -99,6 +99,7 @@
             link
             type="primary"
             icon="Edit"
+            :disabled="isEditDisabled(row)"
             @click="handleUpdate(row)"
           >修改
           </el-button>
@@ -200,13 +201,14 @@
 import { useRoute } from "vue-router";
 
 import { checkPermi } from "@/utils/permission";
+import { useModelEditState } from "@/views/model/useModelEditState";
 import { listData, getData, delData, addData, updateData, updateDataStatus } from "@/api/model/dict/data/data";
 import { getToken } from "@/utils/auth.js";
 import DataFormDialog from "./components/dataFormDialog.vue";
 import { trimText, validatePattern, validateTrimmedRequired } from "@/utils/validate.js";
 
 const { proxy } = getCurrentInstance();
-const statusChanging = reactive(new Set());
+const { statusChanging, isEditDisabled } = useModelEditState();
 const props = defineProps({
   typeId: {
     type: [String, Number],
@@ -430,9 +432,15 @@ function handleAdd() {
 
 /** 修改按钮操作 */
 function handleUpdate(row) {
+  if (isEditDisabled(row)) return;
   reset();
   const _id = row.id || ids.value;
   getData(_id).then(response => {
+    if (response.data.validFlag === true) {
+      proxy.$modal.msgWarning("参考数据项已启用，请先停用后再修改");
+      refreshList();
+      return;
+    }
     form.value = response.data;
     open.value = true;
     title.value = "修改参考数据项";
