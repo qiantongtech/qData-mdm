@@ -29,6 +29,8 @@ import { clearCancelTokens } from '@/utils/request'; // Make sure the import pat
 import systemPublicRouter from './system/public/index.js';
 /* System module dynamic routing */
 import systemDynamicRouter from './system/dynamic/index.js';
+/* 流程管理 */
+import flowPublicRouter from './flow/public/index.js';
 /* 模型管理 */
 import modelRouter from "@/router/model/index.js";
 /* 主数据管理 */
@@ -69,6 +71,7 @@ import authorizationRouter from './authorization/index.js';
 // public route
 export const constantRoutes = [
     ...systemPublicRouter,
+    ...flowPublicRouter,
     ...modelRouter,
     ...masterRouter, ...ruleRouter,
     ...distPublicRouter,

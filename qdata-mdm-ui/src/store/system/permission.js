@@ -131,6 +131,9 @@ function filterAsyncRouter(asyncRouterMap, lastRouter = false, type = false) {
       } else if (route.component === 'InnerLink') {
         route.component = InnerLink;
       } else {
+        if (route.component === 'flyflow/flow/create') {
+          route.meta = { ...route.meta, activeMenu: '/processes/flowGroup' };
+        }
         route.component = loadView(route.component);
       }
     }

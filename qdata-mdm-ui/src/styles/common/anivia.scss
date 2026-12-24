@@ -27,7 +27,7 @@
   padding: 0px;
   background-color: var(--qt-page-background);
   // min-height: 86vh;
-  min-height: calc(87vh - 7px);
+  min-height: calc(100% - 30px);
   // Font color
   --el-text-color-regular: var(--qt-text-primary);
   --el-text-color-primary: var(--qt-text-primary);
@@ -132,6 +132,12 @@
 
   .justify {
     display: flex;
+    align-items: center;
+  }
+
+  .justify-center {
+    display: flex;
+    justify-content: center;
     align-items: center;
   }
 

@@ -122,6 +122,50 @@ export const guideTipHelpDocs = Object.freeze({
 const DOCS_BASE_URL = 'https://docs.qdata.tech';
 
 export const guideTipConfig = {
+    // 流程管理
+    'flyflow/flow/group.list': {
+        title: '<strong>流程组</strong> — 分类组织和管理业务审批流程',
+        content: '流程组用于分类组织和管理业务审批流程，支持维护流程分组、创建及管理审批流程，并按业务类型进行分类查看，便于快速查找和使用对应流程，实现审批流程的统一管理与规范配置。',
+        helpCenterOnly: true,
+        type: 'remind', version: '1.0'
+    },
+    'flyflow/flow/start.list': {
+        title: '<strong>流程列表</strong> — 查看及发起业务审批流程',
+        content: '流程列表用于统一查看和管理业务审批流程，支持按流程分组查询、查看流程详情及使用状态。用户可根据业务需要选择有权限的流程，并按照流程配置发起审批申请，实现审批流程的规范使用与管理。',
+        helpCenterOnly: true,
+        type: 'remind', version: '1.0'
+    },
+    'flow/approval/config.list': {
+        title: '<strong>审批配置</strong> — 维护业务类型并绑定审批流程',
+        content: '审批配置用于维护业务类型与审批流程的对应关系，可新增和维护自定义业务类型供业务发起审批时使用。绑定前需在流程管理中设计并发布流程，确保审批正常执行。',
+        helpCenterOnly: true,
+        type: 'remind', version: '1.0'
+    },
+    // 任务管理
+    'flyflow/task/pending.list': {
+        title: '<strong>待办任务</strong> — 查看和处理分配给你的流程任务',
+        content: '待办任务用于集中处理分配给当前用户的审批事项，支持按申请标题、流程名称和业务类型筛选，查看申请内容、业务数据及审批信息，并根据流程节点要求完成审批。',
+        helpCenterOnly: true,
+        type: 'remind', version: '1.0'
+    },
+    'flyflow/task/started.list': {
+        title: '<strong>我的发起</strong> — 跟踪你发起的流程',
+        content: '我的发起用于跟踪当前用户发起的审批流程，支持按流程名称、审批状态和业务类型筛选，查看申请内容与审批进展。',
+        helpCenterOnly: true,
+        type: 'remind', version: '1.0'
+    },
+    'flyflow/task/cc.list': {
+        title: '<strong>抄送给我</strong> — 查看抄送给你的流程',
+        content: '抄送给我用于集中查看审批过程中抄送给当前用户的流程记录，支持按流程名称、业务类型等条件筛选，查看申请内容及审批结果，及时了解相关业务的审批进展。',
+        helpCenterOnly: true,
+        type: 'remind', version: '1.0'
+    },
+    'flyflow/task/completed.list': {
+        title: '<strong>我的已办</strong> — 查看你已办理的任务',
+        content: '我的已办用于查看本人已处理的审批任务，可按流程名称、流程编码、发起人、发起时间、接收时间和办理结果筛选。有审批配置查看权限时，也可按流程关联的业务类型筛选。',
+        helpCenterOnly: true,
+        type: 'remind', version: '1.0'
+    },
     // 来源数据
     'ingest/sourceData.list': {
         title: '<strong>来源数据</strong> — 统一承载已接入并按目标主数据模型完成结构化的来源记录',
