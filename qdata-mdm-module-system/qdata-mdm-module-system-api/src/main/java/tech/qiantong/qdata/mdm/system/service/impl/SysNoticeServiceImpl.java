@@ -111,6 +111,30 @@ public class SysNoticeServiceImpl implements ISysNoticeService
     @Override
     public int deleteNoticeByIds(Long[] noticeIds)
     {
+        noticeMapper.deleteNoticeReadByNoticeIds(noticeIds);
         return noticeMapper.deleteNoticeByIds(noticeIds);
+    }
+
+    @Override
+    public List<Long> selectReadNoticeIds(Long userId)
+    {
+        return noticeMapper.selectReadNoticeIds(userId);
+    }
+
+    @Override
+    public void markNoticeRead(Long noticeId, Long userId)
+    {
+        if (noticeId == null || userId == null || noticeMapper.countNoticeRead(noticeId, userId) > 0)
+        {
+            return;
+        }
+        try
+        {
+            noticeMapper.insertNoticeRead(noticeId, userId, new java.util.Date());
+        }
+        catch (org.springframework.dao.DuplicateKeyException ignored)
+        {
+            // 并发重复标记，已有记录即可
+        }
     }
 }

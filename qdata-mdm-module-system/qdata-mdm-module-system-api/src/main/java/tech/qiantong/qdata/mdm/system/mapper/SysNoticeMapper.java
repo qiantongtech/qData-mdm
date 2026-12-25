@@ -25,7 +25,9 @@
 package tech.qiantong.qdata.mdm.system.mapper;
 
 import tech.qiantong.qdata.mdm.system.domain.SysNotice;
+import org.apache.ibatis.annotations.Param;
 
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -82,4 +84,24 @@ public interface SysNoticeMapper
      * @return 结果
      */
     public int deleteNoticeByIds(Long[] noticeIds);
+
+    /**
+     * 用户已读的通知公告 id
+     */
+    public List<Long> selectReadNoticeIds(@Param("userId") Long userId);
+
+    /**
+     * 用户是否已读某条通知公告
+     */
+    public int countNoticeRead(@Param("noticeId") Long noticeId, @Param("userId") Long userId);
+
+    /**
+     * 记录用户已读某条通知公告
+     */
+    public int insertNoticeRead(@Param("noticeId") Long noticeId, @Param("userId") Long userId, @Param("readTime") Date readTime);
+
+    /**
+     * 删除通知公告的已读记录
+     */
+    public int deleteNoticeReadByNoticeIds(Long[] noticeIds);
 }

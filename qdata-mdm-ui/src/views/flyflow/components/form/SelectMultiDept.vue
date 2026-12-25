@@ -1,0 +1,59 @@
+<!--
+  This file is part of qData-mdm.
+
+  Copyright (c) 2026-present Jiangsu Qiantong Technology Co., Ltd.
+
+  Use, reproduction, modification, and distribution of this file are
+  subject to the terms of the LICENSE file in the project root directory.
+
+  For both commercial and non-commercial use, you must comply with the
+  requirements in LICENSE to retain the qData-mdm logo, copyright notices,
+  license notices, and attribution information. Any removal, concealment,
+  obscuring, replacement, or modification of such marks or notices requires
+  a separate commercial license obtained in advance from
+  Jiangsu Qiantong Technology Co., Ltd.
+
+  When reproducing, modifying, or distributing this file or derivative
+  source code, you must retain this file header notice in its entirety.
+
+  This notice is a summary of the license terms. The LICENSE file governs
+  the specific rights and obligations.
+
+  Commercial licensing inquiries: https://docs.qdata.tech/business/policy.html
+-->
+
+<template>
+	<div>
+
+			<default-dept-select v-if="mode === 'D'" :value-config="form.props" :placeholder="form.placeholder" />
+
+			<select-show v-else
+						 :disabled="form.perm === 'R'" v-model:orgList="form.props.value" type="dept" :multiple="form.props.multi"></select-show>
+
+	</div>
+</template>
+<script lang="ts" setup>
+import selectShow from "../orgselect/selectAndShow.vue";
+import DefaultDeptSelect from "./config/components/value/SelectMultiDept.vue";
+import {defineExpose} from "vue";
+
+let props = defineProps({
+
+	mode:{
+		type:String,
+		default:'D'
+	},
+
+
+	form: {
+		type: Object, default: () => {
+
+		}
+	}
+
+});
+
+
+
+</script>
+<style scoped lang="less"></style>

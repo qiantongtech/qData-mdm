@@ -21,7 +21,7 @@
 # Commercial licensing inquiries: https://docs.qdata.tech/business/policy.html
 
 datasource:
-  type: mysql
+  type: dm8
 
 # Spring configuration
 spring:
@@ -120,3 +120,15 @@ dm8:
   username: root
   # Primary database password
   password: password
+
+mybatis-plus:
+  global-config:
+    db-config:
+      # 所有字段都添加 ``或""
+      column-format: ${${datasource.type}.column-format}
+      db-type: ${datasource.type}
+
+## 内嵌工作流：附件访问地址（经前端接口前缀 /dev-api 代理到后端）
+flyflow:
+  file:
+    show-url: /dev-api/flyflow/file/show

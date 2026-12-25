@@ -59,7 +59,7 @@
 <script setup name="NoticeDetail">
 import useDefaultLang from '@/composables/useDefaultLang';
 const { td } = useDefaultLang();
-import { getNoticeOne } from '@/api/system/system/notice.js';
+import { getNoticeOne, readNotice } from '@/api/system/system/notice.js';
 import moment from 'moment';
 
 const route = useRoute();
@@ -76,6 +76,11 @@ watch(
 );
 function getViewById(noticeId) {
   getNoticeOne(noticeId).then((res) => {
+    if (!res.data || route.query.id !== noticeId) return;
+    // 详情读取成功后再标记为已读。
+    readNotice(noticeId)
+      .then(() => window.dispatchEvent(new CustomEvent('qdata-notice-read')))
+      .catch(() => {});
     notice.value = res.data;
     /** Display date */
     let format = moment(notice.value.createTime).format('YYYY-MM-DD');

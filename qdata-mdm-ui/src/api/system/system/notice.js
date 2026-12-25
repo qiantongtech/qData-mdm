@@ -91,3 +91,21 @@ export function getNoticeOne(noticeId) {
     method: 'get'
   });
 }
+
+// 当前用户已读的通知公告 id
+export function listReadNoticeIds() {
+  return request({
+    url: '/system/notice/readIds',
+    method: 'get'
+  });
+}
+
+// 当前用户把某条通知公告记为已读
+export function readNotice(noticeId) {
+  return request({
+    url: `/system/notice/read/${noticeId}`,
+    method: 'post',
+    keepOnRouteChange: true,
+    headers: { repeatSubmit: false }
+  });
+}

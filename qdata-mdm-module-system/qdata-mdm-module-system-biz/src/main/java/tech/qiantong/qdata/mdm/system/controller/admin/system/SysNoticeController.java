@@ -28,7 +28,9 @@ import java.util.Date;
 import java.util.List;
 
 import cn.hutool.core.date.DateUtil;
+import com.alibaba.fastjson.JSONObject;
 import com.github.pagehelper.PageHelper;
+import tech.qiantong.qdata.mdm.websocket.WebSocketMessage;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -123,6 +125,26 @@ public class SysNoticeController extends BaseController
     {
         return success(noticeService.selectNoticeById(noticeId));
     }
+
+    /**
+     * 当前用户已读的通知公告 id
+     */
+    @GetMapping("/readIds")
+    public AjaxResult readIds()
+    {
+        return success(noticeService.selectReadNoticeIds(getUserId()));
+    }
+
+    /**
+     * 当前用户把某条通知公告记为已读
+     */
+    @PostMapping("/read/{noticeId}")
+    public AjaxResult read(@PathVariable Long noticeId)
+    {
+        noticeService.markNoticeRead(noticeId, getUserId());
+        return success();
+    }
+
     /**
      * 新增通知公告
      */
@@ -131,16 +153,21 @@ public class SysNoticeController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SysNotice notice)
     {
-        //测试 消息通知
-        MessagePageReqVO messagePageReqVO = new MessagePageReqVO();
-        messagePageReqVO.setContent(notice.getNoticeContent());
-        messagePageReqVO.setTitle(notice.getNoticeTitle());
-        messagePageReqVO.setEntityType(Integer.valueOf(notice.getNoticeType()));
-        messagePageReqVO.setCreateTime(new Date());
-        webSocketMessageServer.broadcastMessage(messagePageReqVO);
         notice.setCreateBy(getUsername());
-
-        return toAjax(noticeService.insertNotice(notice));
+        int rows = noticeService.insertNotice(notice);
+        if (rows > 0)
+        {
+            // 新发布的通知公告：广播给在线用户，前端弹出提醒并刷新列表
+            JSONObject event = new JSONObject();
+            event.put("event", "notice");
+            event.put("created", true);
+            event.put("noticeId", notice.getNoticeId());
+            event.put("noticeType", notice.getNoticeType());
+            event.put("title", notice.getNoticeTitle());
+            event.put("createBy", getUsername());
+            WebSocketMessage.broadcast(event.toJSONString());
+        }
+        return toAjax(rows);
     }
 
     /**

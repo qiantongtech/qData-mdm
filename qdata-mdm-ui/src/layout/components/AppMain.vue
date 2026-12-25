@@ -53,14 +53,16 @@ const tagsViewStore = useTagsViewStore();
   //position: relative;
   //overflow: hidden;
   background-color: var(--qt-page-background);
-  min-height: calc(100vh) !important;
+  height: calc(100vh) !important;
   width: 100%;
   position: relative;
   overflow-y: auto;
   overflow-x: hidden;
   .app-main-inner {
+    position: relative;
     width: 100%;
     height: 100%;
+    overflow: hidden auto;
   }
 }
 

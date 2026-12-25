@@ -81,6 +81,7 @@
         <!-- ------------------------------- Reporting for work ---------------------------------- -->
         <el-popover
           trigger="hover"
+          @show="refreshBell"
           popper-style="
                         width: 336px;
                         height: 360px;
@@ -91,12 +92,12 @@
         >
           <template #reference>
             <el-badge
-              :value="msgCount"
+              :value="bellCount"
               :max="99"
               class="badge"
-              :class="msgCount > 0 ? 'flash' : ''"
+              :class="bellCount > 0 ? 'flash' : ''"
               :offset="[0, 0]"
-              :hidden="msgCount == 0"
+              :hidden="bellCount == 0"
             >
               <!-- <i class="iconfont right-menu-item hover-effect" style="font-size: 22px">&#xebe7;</i> -->
               <i
@@ -107,13 +108,47 @@
           </template>
           <template #default>
             <el-tabs v-model="activeMsg" stretch class="mag-tabs" @tab-click="handleClick">
-              <el-tab-pane :label="t('sys.dashboard.messageReminder')" name="first">
+              <el-tab-pane v-if="hasTaskPage" name="flow">
+                <template #label>
+                  流程
+                  <span v-if="flowTotal > 0" class="tab-count">{{ countText(flowTotal) }}</span>
+                </template>
                 <div class="message-list">
                   <div
                     class="msg-item"
-                    v-for="(msg, index) in messages"
-                    :key="index"
-                    v-show="messages.length > 0"
+                    v-for="item in flowItems"
+                    :key="item.key"
+                    @click="openFlowItem(item)"
+                  >
+                    <img
+                      class="icon"
+                      src="@/assets/common/images/layout/msg/toolbar-icon1.png"
+                      alt=""
+                    />
+                    <div class="content">
+                      <div class="title">{{ item.title }}</div>
+                      <div class="time">{{ item.time }}</div>
+                    </div>
+                  </div>
+                  <el-empty
+                    v-if="flowItems.length === 0"
+                    :image-size="100"
+                    description="暂无流程消息"
+                    class="empty-block"
+                  />
+                </div>
+              </el-tab-pane>
+              <el-tab-pane name="message">
+                <template #label>
+                  消息
+                  <span v-if="messages.length > 0" class="tab-count">{{ countText(messages.length) }}</span>
+                </template>
+                <div class="message-list">
+                  <div
+                    class="msg-item"
+                    v-for="msg in messages"
+                    :key="msg.id"
+                    @click="openMessageItem(msg)"
                   >
                     <img
                       class="icon"
@@ -126,22 +161,24 @@
                     </div>
                   </div>
                   <el-empty
-                    v-show="messages.length == 0 || messages == null || messages == 'undefined'"
+                    v-if="messages.length === 0"
                     :image-size="100"
-                    :description="td('common.noMessage')"
+                    description="暂无未读消息"
                     class="empty-block"
                   />
                 </div>
               </el-tab-pane>
-              <el-tab-pane :label="t('sys.dashboard.notification')" name="second">
-                <!--                <message-list :msg-category="'first'"></message-list>-->
+              <el-tab-pane name="notice">
+                <template #label>
+                  通知公告
+                  <span v-if="noticeItems.length > 0" class="tab-count">{{ countText(noticeItems.length) }}</span>
+                </template>
                 <div class="message-list">
                   <div
                     class="msg-item"
-                    v-for="(msg, index) in noticeList"
-                    :key="index"
-                    v-show="msg.entityType == 1"
-                    @click="handleMessage(msg)"
+                    v-for="item in noticeItems"
+                    :key="item.key"
+                    @click="handleMessage(item)"
                   >
                     <img
                       class="icon"
@@ -149,39 +186,20 @@
                       alt=""
                     />
                     <div class="content">
-                      <div class="title">{{ msg.title }}</div>
-                      <div class="time">{{ msg.time }}</div>
+                      <div class="title">{{ item.title }}</div>
+                      <div class="time">{{ item.time }}</div>
                     </div>
                   </div>
-                </div>
-              </el-tab-pane>
-              <el-tab-pane :label="t('sys.dashboard.announcement')" name="third">
-                <!--                <message-list :msg-category="'second'"></message-list>-->
-                <div class="message-list">
-                  <div
-                    class="msg-item"
-                    v-for="(msg, index) in noticeList"
-                    :key="index"
-                    v-show="msg.entityType == 2"
-                    @click="handleMessage(msg)"
-                  >
-                    <img
-                      class="icon"
-                      src="@/assets/common/images/layout/msg/toolbar-icon1.png"
-                      alt=""
-                    />
-                    <div class="content">
-                      <div class="title">{{ msg.title }}</div>
-                      <div class="time">{{ msg.time }}</div>
-                    </div>
-                  </div>
+                  <el-empty
+                    v-if="noticeItems.length === 0"
+                    :image-size="100"
+                    description="暂无未读通知公告"
+                    class="empty-block"
+                  />
                 </div>
               </el-tab-pane>
             </el-tabs>
             <div class="msg-btns">
-              <div class="btn-item" @click="clearNotification">
-                {{ t('sys.dashboard.markAllRead') }}
-              </div>
               <div class="btn-item" @click="messageDetail">{{ t('sys.dashboard.viewMore') }}</div>
             </div>
           </template>
@@ -278,7 +296,7 @@
 
 <script setup name="Navbar">
 import { useI18n } from 'vue-i18n';
-import { ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
 import Breadcrumb from '@/components/Breadcrumb';
 import TopNav from '@/components/TopNav';
 import Hamburger from '@/components/Hamburger';
@@ -293,12 +311,17 @@ import useUserStore from '@/store/system/user';
 import useSettingsStore from '@/store/system/settings';
 import useTagsViewStore from '@/store/system/tagsView';
 import defaultSettings from '@/settings';
-import { getNum, listMessage, readAll } from '@/api/system/system/message/message';
+import { getNum, listMessage, read, readAll } from '@/api/system/system/message/message';
 import { loginOut } from '@/api/system/sso-auth.js';
+import { getActiveMenuPath } from '@/utils/menuContext';
+import { flowCounts, loadFlowCounts, syncAfterTaskChanged } from '@/views/flyflow/utils/flowNotify';
+import { queryMineTask } from '@/views/flyflow/api/task';
+import { FLOW_TASK_CHANGED_EVENT } from '@/views/flyflow/utils/taskEvent';
+import messageIcon from '@/assets/common/images/layout/msg/toolbar-icon1.png';
 // import MessageList from "@/views/sys/system/message/components/messageList.vue";
-import { onMounted, ref, watch } from 'vue';
+import { h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import moment from 'moment';
-import { listNotice } from '@/api/system/system/notice';
+import { sortListNotice, listReadNoticeIds } from '@/api/system/system/notice';
 import { da, id } from 'element-plus/es/locale/index.mjs';
 import usePermissionStore from '@/store/system/permission';
 import { useLocale } from '@/composables/useLocale';
@@ -333,7 +356,7 @@ const nickName = computed(() => {
   return name;
 });
 // Message type selected by default
-const activeMsg = ref('first');
+const activeMsg = ref('notice');
 const permissionStore = usePermissionStore();
 
 const needUpdate = ref(false);
@@ -344,97 +367,313 @@ const { name, version, description, author } = packageInfo;
 const routers = computed(() => permissionStore.topbarRouters);
 //-----------------------The following job application contents-------------------------
 const handleMessage = (msg) => {
-  console.log('Received message:', msg);
-  router.push({
-    path: '/sys/system/notice/detail',
-    query: { id: msg.noticeId }
-  });
+  pushKeepingMenu('/sys/system/notice/detail', { id: msg.noticeId });
 };
 // Number of message notifications
 const msgCount = ref(0);
 const messages = ref([]);
 const noticeList = ref([]);
+const readNoticeIds = ref(new Set());
+const isNoticeUnread = (item) => !readNoticeIds.value.has(Number(item.noticeId));
+const noticeTime = (item) => toTime(item.updateTime || item.createTime);
+const unreadNotices = computed(() =>
+  noticeList.value
+    .filter(isNoticeUnread)
+    .sort((a, b) => noticeTime(b) - noticeTime(a) || Number(b.noticeId) - Number(a.noticeId))
+);
+const noticeItems = computed(() =>
+  unreadNotices.value.map((item) => ({
+    ...item,
+    key: item.noticeId
+  }))
+);
 const sessionValue = ref(null);
-getMessageNum(); // Mainly get news for the first time
 
-const wsUri =
-  (import.meta.env.VITE_APP_WEBSOCKET_API ||
-    `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`) +
-  '/websocket/message/' +
-  userStore.userId;
-// Establish socket connection
-const ws = new WebSocket(wsUri);
+// 流程任务入口：进入“我的任务”页（待办任务、我的发起、抄送给我、我的已办四个页签）
+const TASK_PAGE_PATH = '/flowTask';
+const MESSAGE_PAGE_PATH = '/sys/system/bases/message';
+const FLOW_MESSAGE_TYPES = { 202: '抄送', 203: '审批结果', 204: '撤销' };
+const FLOW_TODO_TYPE = 201;
+const hasTaskPage = ref(false);
+const todoTasks = ref([]);
+const flowMessages = ref([]);
 
-const initWebSocket = () => {
-  console.log('---------initWebSocket-------------');
+function pushKeepingMenu(path, query = {}) {
+  router.push({ path, query: { ...query, menuPath: getActiveMenuPath(route) } });
+}
 
-  //Inquiry notification announcement
-  listNotice().then((response) => {
-    console.log('---------- response.rows-------------', response);
-    response.rows.forEach((item) => {
-      item.title = item.noticeTitle;
-      item.entityType = item.noticeType;
-      item.time =
-        item.updateTime != undefined && item.updateTime != null
-          ? formatTimestamp(item.updateTime)
-          : formatTimestamp(item.createTime);
-    });
-    noticeList.value = response.rows;
-  });
+function toTime(value) {
+  if (!value) return 0;
+  if (typeof value === 'string') {
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/.exec(value.trim());
+    if (m && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(value)) {
+      return new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+    }
+  }
+  return new Date(value).getTime() || 0;
+}
 
-  //Query unread message notifications
+function timeText(value) {
+  const time = toTime(value);
+  if (!time) return '';
+  const text = formatTimestamp(time);
+  return typeof value === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(value.trim()) ? text.slice(0, 10) : text;
+}
+
+const flowItems = computed(() =>
+  [
+    ...todoTasks.value.map((task) => ({
+      key: `task:${task.taskId}`,
+      title: `[${task.rootUserName || '-'}]提交的“${task.processName || task.name || ''}”待您处理`,
+      timeValue: toTime(task.taskCreateTime),
+      time: timeText(task.taskCreateTime),
+      url: { tab: 'pending', taskId: task.taskId, flowId: task.flowId, processInstanceId: task.processInstanceId }
+    })),
+    ...flowMessages.value.map((message) => ({
+      key: `message:${message.id}`,
+      title: message.title,
+      timeValue: toTime(message.createTime),
+      time: timeText(message.createTime),
+      messageId: message.id,
+      entityUrl: message.entityUrl
+    }))
+  ].sort((a, b) => b.timeValue - a.timeValue)
+);
+
+const flowTotal = computed(() => flowCounts.todo + flowMessages.value.length);
+const bellCount = computed(
+  () => (hasTaskPage.value ? flowTotal.value : 0) + messages.value.length + noticeItems.value.length
+);
+
+function countText(count) {
+  return count > 99 ? '99+' : count;
+}
+
+function openTaskPage(tab) {
+  pushKeepingMenu(TASK_PAGE_PATH, { tab });
+}
+
+function openMessageUrl(url) {
+  if (!url) return;
+  const target = router.resolve(url);
+  pushKeepingMenu(target.path, { ...target.query, _t: Date.now() });
+}
+
+function loadFlowItems() {
+  queryMineTask({ pageNum: 1, pageSize: 20, includeFormSummary: false })
+    .then(({ data }) => {
+      todoTasks.value = data?.records || [];
+    })
+    .catch(() => {});
+}
+
+function loadMessages() {
+  const uid = userStore.id || userStore.userId;
+  if (!uid) return;
   listMessage({
-    receiverId: userStore.userId,
+    receiverId: uid,
     hasRead: 0,
     pageNum: 1,
-    pageSize: 1000
-  }).then((response) => {
-    response.data.rows?.forEach((item) => {
-      item.time = item.updateTime;
-      item.entityType = item.category;
-      // item.title = item.title
-    });
-    messages.value = [...response.data.rows, ...messages.value];
-    msgCount.value = messages.value ? messages.value.length : 0;
-    console.log('------messages.value----', messages.value);
-  });
-  ws.onmessage = (event) => {
-    // Server push data
-    // console.log('====Server push data==========>',event.data)
-    const messageData = JSON.parse(event.data);
-    console.log('===Monitored messageData=========>', messageData);
-    if (messageData) {
-      messageData.time =
-        messageData.updateTime != undefined && messageData.updateTime != null
-          ? formatTimestamp(messageData.updateTime)
-          : formatTimestamp(messageData.createTime);
-      // messages.value.push(messageData)
-      messages.value = [messageData, ...messages.value];
+    pageSize: 100
+  })
+    .then((response) => {
+      const rows = (response.data?.rows || []).sort((a, b) => toTime(b.createTime) - toTime(a.createTime));
+      flowMessages.value = rows.filter((item) => FLOW_MESSAGE_TYPES[item.entityType]);
+      const others = rows
+        .filter((item) => !FLOW_MESSAGE_TYPES[item.entityType] && item.entityType != FLOW_TODO_TYPE)
+        .map((item) => ({
+          ...item,
+          time: timeText(item.updateTime || item.createTime),
+          entityType: item.entityType ?? item.category
+        }));
+      messages.value = others;
+      msgCount.value = others.length;
+    })
+    .catch(() => {});
+}
+
+function openMessageItem(item) {
+  if (item.id) {
+    messages.value = messages.value.filter((message) => message.id !== item.id);
+    msgCount.value = messages.value.length;
+    read(item.id).catch(() => {});
+  }
+  if (item.entityUrl) openMessageUrl(item.entityUrl);
+  else pushKeepingMenu(MESSAGE_PAGE_PATH);
+}
+
+function openFlowItem(item) {
+  if (!item.messageId) {
+    pushKeepingMenu(TASK_PAGE_PATH, { ...item.url, _t: Date.now() });
+    return;
+  }
+  flowMessages.value = flowMessages.value.filter((message) => message.id !== item.messageId);
+  read(item.messageId).catch(() => {}).finally(loadFlowCounts);
+  openMessageUrl(item.entityUrl);
+}
+
+function loadFlowEntry() {
+  const available = router.getRoutes().some((item) => item.path === TASK_PAGE_PATH);
+  if (available !== hasTaskPage.value) activeMsg.value = available ? 'flow' : 'notice';
+  hasTaskPage.value = available;
+  refreshFlow();
+}
+
+function refreshFlow() {
+  loadMessages();
+  if (!hasTaskPage.value) return;
+  loadFlowCounts();
+  loadFlowItems();
+}
+
+function refreshBell() {
+  loadFlowEntry();
+  loadReadNoticeIds();
+}
+
+function onFlowTaskChanged() {
+  if (!hasTaskPage.value) return;
+  syncAfterTaskChanged();
+  loadFlowItems();
+}
+
+const pendingToasts = [];
+let toastTimer = null;
+
+function queueToast(toast) {
+  pendingToasts.push(toast);
+  if (toastTimer) return;
+  toastTimer = setTimeout(() => {
+    toastTimer = null;
+    const toasts = pendingToasts.splice(0);
+    const flowToasts = toasts.filter((item) => item.kind === 'flow');
+    const others = toasts.filter((item) => item.kind !== 'flow');
+    if (flowToasts.length > 1) {
+      showToast({
+        title: `您有 ${flowToasts.length} 条新的流程消息`,
+        message: flowToasts[flowToasts.length - 1].title,
+        onClick: () => openTaskPage('pending')
+      });
+    } else {
+      flowToasts.forEach(showToast);
     }
-    console.log('===Stored messages=========>', messages.value);
-    // Message count update
-    msgCount.value = messages.value ? messages.value.length : 0;
+    others.forEach(showToast);
+  }, 800);
+}
+
+function showToast({ title, message, onClick }) {
+  const handle = ElNotification({
+    message: h('div', { class: 'site-notify' }, [
+      h('img', { class: 'site-notify__icon', src: messageIcon, alt: '' }),
+      h('div', { class: 'site-notify__body' }, [
+        h('div', { class: 'site-notify__title', title }, title),
+        message ? h('div', { class: 'site-notify__desc' }, message) : null
+      ])
+    ]),
+    duration: 6000,
+    offset: 60,
+    customClass: 'site-notify-toast',
+    onClick: () => {
+      handle.close();
+      onClick?.();
+    }
+  });
+}
+
+getMessageNum(); // Mainly get news for the first time
+
+let ws = null;
+
+function loadNotices() {
+  sortListNotice({ pageNum: 1, pageSize: 100 }).then((response) => {
+    const rows = response.rows || [];
+    rows.forEach((item) => {
+      item.title = item.noticeTitle;
+      item.entityType = item.noticeType;
+      item.time = timeText(item.updateTime || item.createTime);
+    });
+    noticeList.value = rows;
+  });
+}
+
+function loadReadNoticeIds() {
+  listReadNoticeIds()
+    .then((response) => {
+      readNoticeIds.value = new Set((response.data || []).map(Number));
+    })
+    .catch(() => {});
+}
+
+function openNewNotice(data) {
+  const noticeId =
+    data.noticeId ??
+    noticeList.value.find((item) => item.noticeType == data.noticeType && item.noticeTitle === data.title)?.noticeId;
+  if (noticeId != null) handleMessage({ noticeId });
+  else pushKeepingMenu('/sys/notice');
+}
+
+const initWebSocket = () => {
+  loadNotices();
+  loadReadNoticeIds();
+
+  const uid = userStore.id || userStore.userId;
+  if (!uid) return;
+  const base =
+    import.meta.env.VITE_APP_WEBSOCKET_API ||
+    `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
+  const wsUri = base.replace(/\/$/, '') + '/websocket/message/' + uid;
+  ws = new WebSocket(wsUri);
+  ws.onmessage = (event) => {
+    let data;
+    try {
+      data = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (!data || typeof data !== 'object') return;
+    if (data.event === 'message') {
+      refreshFlow();
+      const isFlow = data.entityType == FLOW_TODO_TYPE || !!FLOW_MESSAGE_TYPES[data.entityType];
+      queueToast({
+        kind: isFlow ? 'flow' : 'message',
+        title: data.title || '您有一条新消息',
+        message: data.content || '',
+        onClick: () =>
+          isFlow
+            ? openMessageUrl(data.entityUrl)
+            : openMessageItem({ id: data.id, entityUrl: data.entityUrl })
+      });
+    } else if (data.event === 'messageRead') {
+      refreshFlow();
+    } else if (data.event === 'notice') {
+      loadNotices();
+      if (data.created) {
+        queueToast({
+          kind: 'notice',
+          title: data.noticeType == 2 ? '新公告' : '新通知',
+          message: data.title || '',
+          onClick: () => openNewNotice(data)
+        });
+      }
+    } else {
+      loadNotices();
+    }
   };
 };
 onMounted(() => {
+  window.addEventListener(FLOW_TASK_CHANGED_EVENT, onFlowTaskChanged);
+  window.addEventListener('qdata-notice-read', loadReadNoticeIds);
+  window.addEventListener('qdata-message-changed', refreshFlow);
+  loadFlowEntry();
   initWebSocket();
-  console.log(userStore);
-
-  /*getCurrentAppVersion().then((res) => {
-    if (res.data != null) {
-      // Is it the latest version?
-      needUpdate.value = res.data.needUpdate;
-      //Local version number
-      currentVersion.value = res.data.currentVersion;
-      //Latest version number
-      latestVersion.value = res.data.latestVersion;
-    }
-  });*/
 });
 // Page logout
 onBeforeUnmount(() => {
-  console.log('------Page logout----');
-  ws.close(); // close socket
+  window.removeEventListener(FLOW_TASK_CHANGED_EVENT, onFlowTaskChanged);
+  window.removeEventListener('qdata-notice-read', loadReadNoticeIds);
+  window.removeEventListener('qdata-message-changed', refreshFlow);
+  clearTimeout(toastTimer);
+  if (ws) ws.close(); // close socket
 });
 
 // Format the timestamp in YYYY-MM-DD HH:mm:ss format
@@ -557,10 +796,12 @@ function handleRefreshClick() {
 }
 
 function messageDetail() {
-  if (activeMsg.value == 'first') {
-    router.push({ path: '/sys/system/bases/message' });
+  if (activeMsg.value == 'flow') {
+    openTaskPage('pending');
+  } else if (activeMsg.value == 'message') {
+    pushKeepingMenu(MESSAGE_PAGE_PATH);
   } else {
-    router.push({ path: '/sys/notice' });
+    pushKeepingMenu('/sys/notice');
   }
 }
 
@@ -591,6 +832,20 @@ function clearNotification() {
     box-shadow: 0 0 0 1px var(--qt-border-color) inset;
     border-radius: var(--qt-radius-small) !important;
   }
+}
+
+.tab-count {
+  display: inline-block;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: #fff;
+  text-align: center;
+  background: var(--el-color-danger);
+  border-radius: 8px;
 }
 
 .message-list {
@@ -1013,6 +1268,78 @@ function clearNotification() {
   }
   .about-footer {
     padding: 11px 32px;
+  }
+}
+</style>
+
+<style lang="scss">
+/* 站内提醒（流程、消息的实时弹出）：与顶部消息入口的列表条目保持一致 */
+.el-notification.site-notify-toast {
+  width: 336px;
+  padding: 12px 36px 12px 16px;
+  cursor: pointer;
+  background: #ffffff;
+  border: none;
+  border-radius: 4px;
+  box-shadow: 0px 2px 8px 0px rgba(0, 0, 0, 0.15);
+
+  .el-notification__group {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .el-notification__content {
+    margin: 0;
+  }
+
+  .el-notification__closeBtn {
+    top: 12px;
+    right: 12px;
+    font-size: 14px;
+  }
+
+  .site-notify {
+    display: flex;
+    align-items: center;
+  }
+
+  .site-notify__icon {
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    margin-right: 12px;
+  }
+
+  .site-notify__body {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .site-notify__title {
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    color: #333333;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .site-notify__desc {
+    display: -webkit-box;
+    margin-top: 4px;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 18px;
+    color: rgba(0, 0, 0, 0.45);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  &:hover .site-notify__title {
+    color: var(--qt-primary);
   }
 }
 </style>
