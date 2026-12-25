@@ -21,9 +21,54 @@
 -- Commercial licensing inquiries: https://docs.qdata.tech/business/policy.html
 
 -- v1.0.4 / v1.0.5 -> v1.1.0 表结构升级脚本（达梦 DM8）
--- 说明：新增内嵌工作流（Flowable / FlyFlow）、业务审批配置、通知公告已读记录及消息模板表。
+-- 说明：补齐旧版客户收货地址表，新增内嵌工作流（Flowable / FlyFlow）、业务审批配置、通知公告已读记录及消息模板表。
 -- 执行顺序：先执行本脚本（v1.1.0-update.sql），再执行 v1.1.0-update-data.sql。
--- 如目标模式名不是 QDATA_MDM，请先批量替换脚本中的 "QDATA_MDM"。
+-- 如目标模式名不是 QDATA_MDM，请同步替换对象前缀 "QDATA_MDM" 和下方 OWNER 条件中的模式名。
+
+-- =============================================================================
+-- 兼容旧版初始化脚本中的空表名。仅缺表时补建客户收货地址表，保留已有表及其数据。
+-- =============================================================================
+DECLARE
+  v_address_table_count INT;
+BEGIN
+  SELECT COUNT(*) INTO v_address_table_count
+  FROM ALL_TABLES
+  WHERE OWNER = 'QDATA_MDM' AND UPPER(TABLE_NAME) = 'MDM_SRC_CUS_ACCOUNT_CUS_SHIP_ADDRESS';
+  IF v_address_table_count = 0 THEN
+    EXECUTE IMMEDIATE 'CREATE TABLE "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS" (
+      "ID" BIGINT IDENTITY(1,1) NOT NULL,
+      "PARENT_ID" BIGINT NULL,
+      "SOURCE_SYSTEM_ID" BIGINT NULL,
+      "ACCESS_TASK_ID" BIGINT NULL,
+      "BATCH_ID" VARCHAR2(255) NULL,
+      "SOURCE_RECORD_ID" VARCHAR2(255) NULL,
+      "COLLECTION_TIME" TIMESTAMP(6) NULL,
+      "STATUS" VARCHAR2(64) NULL,
+      "DEL_FLAG" SMALLINT DEFAULT 0 NOT NULL,
+      "ADDRESS_NAME" VARCHAR2(80) NULL,
+      "ADDRESS_LINE" VARCHAR2(255) NULL,
+      "POSTAL_CODE" VARCHAR2(16) NULL,
+      "CONTACT_REF" VARCHAR2(24) NULL,
+      NOT CLUSTER PRIMARY KEY ("ID")
+    )';
+    EXECUTE IMMEDIATE 'CREATE INDEX "QDATA_MDM"."idx_mdm_src_CUS_A_2cdabe96127f" ON "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS" ("PARENT_ID")';
+    EXECUTE IMMEDIATE 'COMMENT ON TABLE "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS" IS ''客户收货地址''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."ACCESS_TASK_ID" IS ''接入任务ID''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."ADDRESS_LINE" IS ''详细地址''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."ADDRESS_NAME" IS ''地址名称''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."BATCH_ID" IS ''接入批次标识''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."COLLECTION_TIME" IS ''数据采集时间''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."CONTACT_REF" IS ''收货联系人''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."DEL_FLAG" IS ''逻辑删除标记，0正常，1已删除''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."ID" IS ''记录主键，自增列''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."PARENT_ID" IS ''所属主表记录ID，来源子表关联来源主表，权威子表关联权威主表''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."POSTAL_CODE" IS ''邮政编码''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."SOURCE_RECORD_ID" IS ''外部来源记录标识，与平台内部记录主键不同''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."SOURCE_SYSTEM_ID" IS ''来源系统ID''';
+    EXECUTE IMMEDIATE 'COMMENT ON COLUMN "QDATA_MDM"."mdm_src_CUS_ACCOUNT_CUS_SHIP_ADDRESS"."STATUS" IS ''数据业务状态''';
+  END IF;
+END;
+/
 
 -- =============================================================================
 -- 内嵌工作流引擎表（Flowable 6.8.0.0：ACT_* / FLW_*）
