@@ -30,6 +30,7 @@ export default function createSvgIcon(isBuild) {
     return createSvgIconsPlugin({
         iconDirs: [
             path.resolve(process.cwd(), 'src/assets/common/icons/svg'),
+            path.resolve(process.cwd(), 'src/assets/modules/flow/icons'),
             path.resolve(process.cwd(), 'src/assets/modules/model/icons/base'),
             path.resolve(process.cwd(), 'src/assets/modules/model/icons/encoding'),
             path.resolve(process.cwd(), 'src/assets/modules/master'),

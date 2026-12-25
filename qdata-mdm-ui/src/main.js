@@ -54,6 +54,7 @@ import bus from '@/utils/bus';
 import 'virtual:svg-icons-register';
 import SvgIcon from '@/components/SvgIcon';
 import elementIcons from '@/components/SvgIcon/svgicon';
+import installIcon from '@/views/flyflow/utils/icon';
 
 import './permission'; // permission control
 
@@ -162,6 +163,9 @@ const setupAll = async () => {
   app.use(plugins);
   app.use(elementIcons);
   app.component('svg-icon', SvgIcon);
+
+  // flyflow icon registration
+  app.use(installIcon);
 
   directive(app);
 

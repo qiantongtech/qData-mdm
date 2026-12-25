@@ -121,6 +121,12 @@
             <artifactId>qdata-mdm-module-auth-biz</artifactId>
             <version>${qdata-mdm.version}</version>
         </dependency>
+        <!-- 工作流模块（内嵌 flyflow、业务审批） -->
+        <dependency>
+            <groupId>tech.qiantong</groupId>
+            <artifactId>qdata-mdm-module-flow-biz</artifactId>
+            <version>${qdata-mdm.version}</version>
+        </dependency>
     </dependencies>
 
     <build>

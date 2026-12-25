@@ -44,6 +44,19 @@
   flex-wrap: nowrap;
 }
 
+.flex-column-gap {
+  gap: 4px;
+}
+
+.overflow-hidden {
+  overflow: hidden;
+  min-width: 0;
+}
+
+.flex-1 {
+  flex: 1;
+}
+
 // Task name omitted
 .task-name-ellipsis {
   flex: 0 1 auto;

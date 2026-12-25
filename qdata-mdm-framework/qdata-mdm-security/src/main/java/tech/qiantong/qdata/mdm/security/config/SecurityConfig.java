@@ -136,7 +136,9 @@ public class SecurityConfig
                 requests.antMatchers("/oauth2/sso/logout", "/oauth2/sso/session/check").authenticated();
                 permitAllUrl.getUrls().forEach(url -> requests.antMatchers(url).permitAll());
                 // 对于登录login 注册register 验证码captchaImage 允许匿名访问
-                requests.antMatchers("/login","/updater/**", "/register", "/captchaImage", "/flyflow/**","/services/**","/jmreport/**", "/rp/**", "/drag/**", "/jimubi/**").permitAll()
+                requests.antMatchers("/login","/updater/**", "/register", "/captchaImage", "/services/**","/jmreport/**", "/rp/**", "/drag/**", "/jimubi/**").permitAll()
+                    // 工作流附件通过 <img>/下载链接直接访问（不带 Authorization），与 flyflow 原有行为一致；其余 /flyflow/** 均需登录
+                    .antMatchers(HttpMethod.GET, "/flyflow/file/show/**").permitAll()
                     // 静态资源，可匿名访问
                     .antMatchers(HttpMethod.GET, "/",
                             "/*.html",
