@@ -82,4 +82,14 @@ public interface ISysNoticeService
      * @return 结果
      */
     public int deleteNoticeByIds(Long[] noticeIds);
+
+    /**
+     * 当前用户已读的通知公告 id
+     */
+    public List<Long> selectReadNoticeIds(Long userId);
+
+    /**
+     * 标记当前用户已读某条通知公告
+     */
+    public void markNoticeRead(Long noticeId, Long userId);
 }

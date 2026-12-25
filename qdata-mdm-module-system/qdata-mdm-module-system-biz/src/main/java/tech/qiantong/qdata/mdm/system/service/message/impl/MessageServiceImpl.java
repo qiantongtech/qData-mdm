@@ -30,6 +30,8 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tech.qiantong.qdata.mdm.common.exception.base.BaseException;
 import tech.qiantong.qdata.mdm.common.utils.object.BeanUtils;
 import tech.qiantong.qdata.mdm.system.api.message.dto.MessageSaveReqDTO;
@@ -45,8 +47,15 @@ import tech.qiantong.qdata.mdm.system.dal.mapper.message.MessageTemplateMapper;
 import tech.qiantong.qdata.mdm.system.service.ISysMessageService;
 import tech.qiantong.qdata.mdm.system.service.message.IMessageService;
 
+import com.alibaba.fastjson.JSONObject;
+
 import javax.annotation.Resource;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static tech.qiantong.qdata.mdm.common.utils.SecurityUtils.getLoginUser;
 
@@ -101,6 +110,9 @@ public class MessageServiceImpl  extends ServiceImpl<MessageMapper, MessageDO> i
             messageDO.setCreateBy(messageSaveReqVO.getCreateBy());
         }
         boolean save = this.save(messageDO);
+        if (save) {
+            pushNewMessage(messageDO);
+        }
         // 更新消息
         this.getReceiverWDNum(messageSaveReqVO.getReceiverId());
         return save;
@@ -137,6 +149,9 @@ public class MessageServiceImpl  extends ServiceImpl<MessageMapper, MessageDO> i
             messageDO.setCreateBy(messageSaveReqDTO.getCreateBy());
         }
         boolean save = this.save(messageDO);
+        if (save) {
+            pushNewMessage(messageDO);
+        }
         // 更新消息
         this.getReceiverWDNum(messageSaveReqDTO.getReceiverId());
         return save;
@@ -221,5 +236,133 @@ public class MessageServiceImpl  extends ServiceImpl<MessageMapper, MessageDO> i
         messagePageReqVO.setHasRead(MessageHasReadEnums.WD.code);
         messagePageReqVO.setReceiverId(receiverId);
         this.getNum(messagePageReqVO);
+    }
+
+    @Override
+    public Long sendByTemplate(Long templateId, MessageSaveReqDTO messageSaveReqDTO, Map<String, String> variables,
+                               String defaultTitle, String defaultContent) {
+        MessageTemplateDO template = templateId == null ? null : messageTemplateMapper.selectById(templateId);
+        String title = template != null && hasText(template.getTitle()) ? template.getTitle() : defaultTitle;
+        String content = template != null && hasText(template.getContent()) ? template.getContent() : defaultContent;
+        if (variables != null) {
+            for (Map.Entry<String, String> entry : variables.entrySet()) {
+                String placeholder = "${" + entry.getKey() + "}";
+                String value = entry.getValue() == null ? "" : entry.getValue();
+                title = title == null ? null : title.replace(placeholder, value);
+                content = content == null ? null : content.replace(placeholder, value);
+            }
+        }
+        MessageDO messageDO = BeanUtils.toBean(messageSaveReqDTO, MessageDO.class);
+        messageDO.setId(null);
+        messageDO.setCategory(template != null && template.getCategory() != null ? template.getCategory() : CATEGORY_APPROVAL);
+        messageDO.setMsgLevel(template != null && template.getMsgLevel() != null ? template.getMsgLevel() : 1);
+        messageDO.setTitle(truncate(title, 128));
+        messageDO.setContent(truncate(content, 3000));
+        messageDO.setHasRead(MessageHasReadEnums.WD.code);
+        // 由后台线程发送时没有登录用户，创建人缺省为系统
+        messageDO.setCreatorId(messageSaveReqDTO.getCreatorId() == null ? 1L : messageSaveReqDTO.getCreatorId());
+        messageDO.setCreateBy(hasText(messageSaveReqDTO.getCreateBy()) ? messageSaveReqDTO.getCreateBy() : "系统");
+        if (!this.save(messageDO)) {
+            return null;
+        }
+        pushNewMessage(messageDO);
+        return messageDO.getId();
+    }
+
+    @Override
+    public List<Long> readByEntityUrl(Integer entityType, String urlKeyword, Long receiverId) {
+        List<MessageDO> unread = this.lambdaQuery()
+                .select(MessageDO::getId, MessageDO::getReceiverId)
+                .eq(MessageDO::getEntityType, entityType)
+                .eq(MessageDO::getHasRead, MessageHasReadEnums.WD.code)
+                .eq(receiverId != null, MessageDO::getReceiverId, receiverId)
+                .like(hasText(urlKeyword), MessageDO::getEntityUrl, urlKeyword)
+                .list();
+        if (unread.isEmpty()) {
+            return Collections.emptyList();
+        }
+        this.lambdaUpdate()
+                .set(MessageDO::getHasRead, MessageHasReadEnums.YD.code)
+                .in(MessageDO::getId, unread.stream().map(MessageDO::getId).collect(Collectors.toList()))
+                .update();
+        List<Long> receivers = unread.stream().map(MessageDO::getReceiverId).distinct().collect(Collectors.toList());
+        JSONObject event = new JSONObject();
+        event.put("event", "messageRead");
+        event.put("entityType", entityType);
+        for (Long receiver : receivers) {
+            pushAfterCommit(receiver, event);
+        }
+        return receivers;
+    }
+
+    @Override
+    public Map<Integer, Long> countUnreadByEntityType(Long receiverId, Collection<Integer> entityTypes) {
+        Map<Integer, Long> counts = new HashMap<>();
+        if (receiverId == null || entityTypes == null || entityTypes.isEmpty()) {
+            return counts;
+        }
+        List<MessageDO> unread = this.lambdaQuery()
+                .select(MessageDO::getEntityType)
+                .eq(MessageDO::getReceiverId, receiverId)
+                .eq(MessageDO::getHasRead, MessageHasReadEnums.WD.code)
+                .in(MessageDO::getEntityType, entityTypes)
+                .list();
+        for (MessageDO message : unread) {
+            counts.merge(message.getEntityType(), 1L, Long::sum);
+        }
+        return counts;
+    }
+
+    @Override
+    public List<String> listUnreadEntityUrls(Long receiverId, Integer entityType) {
+        if (receiverId == null || entityType == null) {
+            return Collections.emptyList();
+        }
+        return this.lambdaQuery()
+                .select(MessageDO::getEntityUrl)
+                .eq(MessageDO::getReceiverId, receiverId)
+                .eq(MessageDO::getEntityType, entityType)
+                .eq(MessageDO::getHasRead, MessageHasReadEnums.WD.code)
+                .list().stream()
+                .filter(message -> message != null && hasText(message.getEntityUrl()))
+                .map(MessageDO::getEntityUrl).distinct().collect(Collectors.toList());
+    }
+
+    /** 向接收人实时推送新消息，页面据此刷新消息列表并弹出提醒。 */
+    private void pushNewMessage(MessageDO messageDO) {
+        if (messageDO.getReceiverId() == null) {
+            return;
+        }
+        JSONObject event = new JSONObject();
+        event.put("event", "message");
+        event.put("id", messageDO.getId());
+        event.put("title", messageDO.getTitle());
+        event.put("content", messageDO.getContent());
+        event.put("category", messageDO.getCategory());
+        event.put("entityType", messageDO.getEntityType());
+        event.put("entityUrl", messageDO.getEntityUrl());
+        pushAfterCommit(messageDO.getReceiverId(), event);
+    }
+
+    // 铃铛收到事件后会立即重新查询，必须等消息已提交才能推送。
+    private void pushAfterCommit(Long receiverId, JSONObject event) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            WebSocketMessageServer.sendMessageToUser(String.valueOf(receiverId), event.toJSONString());
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                WebSocketMessageServer.sendMessageToUser(String.valueOf(receiverId), event.toJSONString());
+            }
+        });
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
+    }
+
+    private static String truncate(String value, int max) {
+        return value != null && value.length() > max ? value.substring(0, max) : value;
     }
 }

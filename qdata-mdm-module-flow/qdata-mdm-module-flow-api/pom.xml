@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>tech.qiantong</groupId>
+        <artifactId>qdata-mdm-module-flow</artifactId>
+        <version>${qdata-mdm.version}</version>
+    </parent>
+
+    <!-- 业务审批契约（ApprovalApi / ApprovalHandler），与工作流引擎无关；需要审批的业务模块只依赖本模块 -->
+    <artifactId>qdata-mdm-module-flow-api</artifactId>
+
+    <properties>
+        <maven.compiler.source>8</maven.compiler.source>
+        <maven.compiler.target>8</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>tech.qiantong</groupId>
+            <artifactId>qdata-mdm-common</artifactId>
+        </dependency>
+    </dependencies>
+</project>

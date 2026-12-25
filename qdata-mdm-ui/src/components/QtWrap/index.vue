@@ -32,6 +32,13 @@
       <slot name="search"></slot>
     </div>
     <div :class="['qt-wrap--content', config.fullContent ? 'full' : '']">
+      <slot name="tabs"></slot>
+      <div class="qt-wrap--before-actions" v-if="$slots['before-actions']">
+        <slot name="before-actions"></slot>
+      </div>
+      <div class="qt-wrap--after-actions" v-if="$slots['after-actions']" v-show="store.search">
+        <slot name="after-actions"></slot>
+      </div>
       <div class="qt-wrap--actions" v-if="config.actions.show">
         <div class="data-actions">
           <slot name="actions-data"></slot>
@@ -205,6 +212,14 @@ function handleCheckboxChange(checked, item) {
   padding: 13px 15px;
   min-height: calc(100vh - 250px);
   box-shadow: 0 5px 8px rgba(128, 145, 165, 0.1);
+}
+
+.qt-wrap--before-actions {
+  margin-bottom: 12px;
+}
+
+.qt-wrap--after-actions {
+  margin-bottom: 8px;
 }
 
 .qt-wrap--actions {

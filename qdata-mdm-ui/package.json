@@ -1,6 +1,6 @@
 {
   "name": "qdata-mdm-ui",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "description": "qData开源主数据平台",
   "author": "qData",
   "license": "Apache-2.0",
@@ -59,6 +59,7 @@
     "file-saver": "2.0.5",
     "fuse.js": "6.6.2",
     "highlight.js": "^11.11.1",
+    "html-to-image": "^1.11.13",
     "js-beautify": "^1.15.4",
     "js-cookie": "3.0.5",
     "jsencrypt": "3.3.2",

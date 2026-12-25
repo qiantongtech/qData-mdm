@@ -13,7 +13,9 @@
     <description>qData开源主数据平台</description>
 
     <properties>
-        <qdata-mdm.version>1.0.5</qdata-mdm.version>
+        <qdata-mdm.version>1.1.0</qdata-mdm.version>
+        <!-- 内嵌工作流 flyflow-spring-boot-starter -->
+        <flyflow.version>3.0.0-SNAPSHOT</flyflow.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <java.version>1.8</java.version>
@@ -203,6 +205,20 @@
                 <artifactId>easyexcel</artifactId>
                 <version>${easyexcel.version}</version>
             </dependency>
+
+            <!-- 内嵌工作流 -->
+            <dependency>
+                <groupId>cc.flyflow</groupId>
+                <artifactId>flyflow-spring-boot-starter</artifactId>
+                <version>${flyflow.version}</version>
+            </dependency>
+
+            <!-- 工作流模块 -->
+            <dependency>
+                <groupId>tech.qiantong</groupId>
+                <artifactId>qdata-mdm-module-flow</artifactId>
+                <version>${qdata-mdm.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
@@ -218,6 +234,7 @@
         <module>qdata-mdm-module-dist</module>
         <module>qdata-mdm-module-auth</module>
         <module>qdata-mdm-module-audit</module>
+        <module>qdata-mdm-module-flow</module>
         <module>qdata-mdm-server</module>
     </modules>
     <packaging>pom</packaging>

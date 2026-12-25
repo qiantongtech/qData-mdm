@@ -24,7 +24,7 @@ qdata-mdm:
   # Name
   name: qData-mdm
   # Version
-  version: 1.0.5
+  version: 1.1.0
   # author
   author: Jiangsu Qiantong
   # description
@@ -249,3 +249,16 @@ oauth2:
   clientSecret: ${OAUTH2_CLIENT_SECRET:}
   serverUrl: ${OAUTH2_SERVER_URL:}
   redis-prefix: ${OAUTH2_REDIS_PREFIX:qdata-mdm}
+
+## 内嵌工作流（flyflow-spring-boot-starter），接口统一在 /flyflow 下，复用 qData 登录态与数据源
+flyflow:
+  web:
+    path-prefix: /flyflow
+  api:
+    # 组织架构数据源：tech.qiantong.qdata.mdm.flow.flyflow.QDataFlyflowOrgApi
+    ori: qdata
+  file:
+    # 流程附件存储目录
+    dir: ${qdata-mdm.profile}flyflow
+    # 附件访问地址（浏览器访问，需带前端的接口前缀），按环境在 application-{profile}.yml 覆盖
+    show-url: /dev-api/flyflow/file/show

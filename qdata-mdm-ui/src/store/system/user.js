@@ -26,6 +26,7 @@ import { login, logout, getInfo } from '@/api/system/login.js';
 import { getToken, setToken, removeToken } from '@/utils/auth';
 import useUserDirectoryStore from './userDirectory';
 import defAva from '@/assets/common/images/avatar-default.png';
+import { useUserStore as useFlyFlowStore } from '@/views/flyflow/stores/user';
 
 const useUserStore = defineStore('user', {
   state: () => ({
@@ -51,6 +52,8 @@ const useUserStore = defineStore('user', {
           .then((res) => {
             setToken(res.token);
             this.token = res.token;
+            const userFlyFlowStore = useFlyFlowStore();
+            userFlyFlowStore.token = res.token;
             resolve();
           })
           .catch((error) => {
@@ -81,6 +84,10 @@ const useUserStore = defineStore('user', {
             this.nickName = user.nickName;
             this.phonenumber = user.phonenumber;
 
+            const userFlyFlowStore = useFlyFlowStore();
+            userFlyFlowStore.userId = user.userId;
+            userFlyFlowStore.nickname = user.nickName;
+
             resolve(res);
           })
           .catch((error) => {
@@ -98,6 +105,11 @@ const useUserStore = defineStore('user', {
             this.roles = [];
             this.permissions = [];
             localStorage.removeItem('qdataMdmProjectId');
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('tenantId');
+            this.userId = '';
+            this.nickname = '';
+            this.perms = [];
             removeToken();
             resolve();
           })
@@ -111,6 +123,8 @@ const useUserStore = defineStore('user', {
       return new Promise((resolve, reject) => {
         setToken(token);
         this.token = token;
+        const userFlyFlowStore = useFlyFlowStore();
+        userFlyFlowStore.token = token;
         resolve();
       });
     }

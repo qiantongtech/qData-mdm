@@ -230,4 +230,23 @@
         </foreach>
     </delete>
 
+    <select id="selectReadNoticeIds" resultType="java.lang.Long">
+        select notice_id from system_notice_read where user_id = #{userId}
+    </select>
+
+    <select id="countNoticeRead" resultType="int">
+        select count(1) from system_notice_read where notice_id = #{noticeId} and user_id = #{userId}
+    </select>
+
+    <insert id="insertNoticeRead">
+        insert into system_notice_read (notice_id, user_id, read_time) values (#{noticeId}, #{userId}, #{readTime})
+    </insert>
+
+    <delete id="deleteNoticeReadByNoticeIds" parameterType="Long">
+        delete from system_notice_read where notice_id in
+        <foreach item="noticeId" collection="array" open="(" separator="," close=")">
+            #{noticeId}
+        </foreach>
+    </delete>
+
 </mapper>

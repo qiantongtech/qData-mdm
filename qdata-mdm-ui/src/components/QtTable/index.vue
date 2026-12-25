@@ -266,7 +266,7 @@
           <slot name="empty">
             <div class="qt-table__empty">
               <img src="@/assets/common/images/empty-state/empty-nodata.png" alt="" />
-              <p>暂无记录</p>
+              <slot name="empty-description"><p>暂无记录</p></slot>
             </div>
           </slot>
         </template>
