@@ -46,11 +46,17 @@ export function listMergePending(query) {
  * @param {*} id 业务记录编号。
  * @returns {Promise<Object>} 后端接口响应。
  */
-export function getMergePending(id) {
-  return request({
-    url: '/merge/manage/' + id,
-    method: 'get',
-  })
+export function getMergePending(id, taskContext) {
+    return request({
+        url: `/merge/manage/${id}${taskContext ? '/approval-detail' : ''}`,
+        method: 'get',
+        params: taskContext,
+    })
+}
+
+/** 查询单个合并结果的历次送审摘要，不包含调整、确认等操作日志。 */
+export function getMergeApprovalHistory(id) {
+    return request({url: `/merge/manage/${id}/approval-history`, method: 'get'})
 }
 
 /**

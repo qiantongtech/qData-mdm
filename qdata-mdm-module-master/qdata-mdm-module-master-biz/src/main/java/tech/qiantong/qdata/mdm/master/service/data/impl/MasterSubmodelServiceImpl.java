@@ -302,7 +302,7 @@ public class MasterSubmodelServiceImpl implements IMasterSubmodelService {
 
     @Override
     public WritePlan planChanges(MasterModelRespDTO mainModel, String mainMode, Long mainRecordId,
-            String proposedData, MasterChangeRequestDO request) {
+            String proposedData, MasterChangeRequestDO request, java.sql.Timestamp writeTime) {
         JsonNode savedChanges = MaintenanceData.payload(proposedData).get("submodelChanges");
         if (savedChanges == null) return new WritePlan(Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
         if (!savedChanges.isArray() || savedChanges.size() > 500)
@@ -321,6 +321,7 @@ public class MasterSubmodelServiceImpl implements IMasterSubmodelService {
         validateChanges(mainModel.getInstanceId(), mainModel, mainMode, mainRecordId, changes, errors);
         if (!errors.isEmpty()) throw new ServiceException("子模型执行校验未通过：" + errors.values().iterator().next());
         Map<Long, Definition> definitions = writeDefinitions(mainModel, changes);
+        java.sql.Timestamp auditTime = writeTime == null ? submittedTime(request) : writeTime;
         List<TableMutation> writes = new ArrayList<>();
         List<Map<String, Object>> before = new ArrayList<>();
         List<Map<String, Object>> after = new ArrayList<>();
@@ -370,13 +371,13 @@ public class MasterSubmodelServiceImpl implements IMasterSubmodelService {
                     childSystem(availability, values, "DATA_SOURCE", "MANUAL");
                     childSystem(availability, values, "CREATED_BY", request.getApplicantName());
                     childSystem(availability, values, "CREATED_BY_ID", String.valueOf(request.getApplicantId()));
-                    childSystem(availability, values, "CREATED_TIME", submittedTime(request));
+                    childSystem(availability, values, "CREATED_TIME", auditTime);
                 }
                 Map<String, Object> result = childResult(definition.id, recordId, resulting);
                 after.add(result);
                 childSystem(availability, values, "UPDATED_BY", request.getApplicantName());
                 childSystem(availability, values, "UPDATED_BY_ID", String.valueOf(request.getApplicantId()));
-                childSystem(availability, values, "UPDATED_TIME", submittedTime(request));
+                childSystem(availability, values, "UPDATED_TIME", auditTime);
                 if (values.isEmpty()) values.put("STATUS", "1");
                 Operation operation = create ? Operation.insert(values) : Operation.update(values, conditions);
                 writes.add(create && recordId == null
@@ -386,7 +387,7 @@ public class MasterSubmodelServiceImpl implements IMasterSubmodelService {
             }
             childSystem(availability, values, "UPDATED_BY", request.getApplicantName());
             childSystem(availability, values, "UPDATED_BY_ID", String.valueOf(request.getApplicantId()));
-            childSystem(availability, values, "UPDATED_TIME", submittedTime(request));
+            childSystem(availability, values, "UPDATED_TIME", auditTime);
             if (values.isEmpty()) values.put("STATUS", "1");
             writes.add(new TableMutation(availability.tableName, create
                     ? Operation.insert(values) : Operation.update(values, conditions)));

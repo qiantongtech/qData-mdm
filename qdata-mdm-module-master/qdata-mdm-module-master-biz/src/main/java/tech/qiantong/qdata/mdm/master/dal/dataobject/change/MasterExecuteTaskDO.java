@@ -25,6 +25,7 @@
 package tech.qiantong.qdata.mdm.master.dal.dataobject.change;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -73,6 +74,9 @@ public class MasterExecuteTaskDO extends BaseEntity {
     private Integer maxRetryCount;
     private Date nextExecuteTime;
     private Date startTime;
+    /** 流程审批通过后，本次执行统一使用的正式数据写入时间。 */
+    @TableField(exist = false)
+    private Date writeTime;
     private Date finishTime;
     private String workerId;
     private Date leaseUntil;

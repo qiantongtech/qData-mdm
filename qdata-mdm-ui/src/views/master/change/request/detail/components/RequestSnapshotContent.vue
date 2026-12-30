@@ -23,314 +23,203 @@
 -->
 
 <template>
-  <div v-if="kind === 'create' || detail.changeType === 'BATCH_IMPORT'" class="mb15">
+  <el-descriptions v-if="approvalPage && kind === 'create'" border :column="columns" class="approval-fields">
+    <el-descriptions-item v-for="field in businessItems" :key="field.fieldCode"
+                          :label="field.label" :span="field.longText ? columns : 1"
+    >
+      {{ displaySnapshotValue(field.value) }}
+    </el-descriptions-item>
+    <el-descriptions-item label="申请说明" :span="columns">{{ detail.applyReason || '—' }}</el-descriptions-item>
+  </el-descriptions>
+  <qt-table
+      v-else-if="showApprovalTable"
+      :columns="approvalColumns"
+      :config="approvalTableConfig"
+      :func="loadApprovalRows"
+  >
+    <template #beforeValue="{ row }">
+      <dict-tag v-if="row.status && row.beforeValue != null" :value="row.beforeValue" :options="statusOptions"/>
+      <span v-else>{{ displayRequestFieldValue(detail, row.fieldCode, row.beforeValue) }}</span>
+    </template>
+    <template #afterValue="{ row }">
+      <dict-tag v-if="row.status && row.afterValue != null" :value="row.afterValue" :options="statusOptions"/>
+      <el-text v-else type="primary">
+        {{ displayRequestFieldValue(detail, row.fieldCode, row.afterValue) }}
+      </el-text>
+    </template>
+  </qt-table>
+  <div v-else-if="kind === 'create' || detail.changeType === 'BATCH_IMPORT'" class="mb15">
     <qt-wrap :config="descriptionConfig">
-      <template #actions-data><div class="h2-titles">基础信息</div></template>
-      <el-form v-if="businessItems.length" :model="item.businessValues || {}" label-width="120px" class="column-form" @submit.prevent>
+      <template #actions-data>
+        <div class="h2-titles">基础信息</div>
+      </template>
+      <el-form v-if="businessItems.length" :model="item.businessValues || {}" label-width="120px" class="column-form"
+               @submit.prevent
+>
         <qt-form-item v-for="field in businessItems" :key="field.fieldCode" :label="field.label"
-          :prop="field.fieldCode" :class="{ 'row-full': field.longText }"
+                      :prop="field.fieldCode" :class="{ 'row-full': field.longText }"
         >
           <div class="form-readonly" :class="{ textarea: field.longText }">{{ displaySnapshotValue(field.value) }}</div>
         </qt-form-item>
       </el-form>
-      <el-empty v-else description="暂无业务字段" />
+      <el-empty v-else description="暂无业务字段"/>
     </qt-wrap>
   </div>
-  <qt-wrap v-else :columns="changeTableStore.columns" :config="changeTableStore.config"
-    :table-ref="changeTableRef" class="mb15"
+  <RequestDetailTable v-else :title="kind === 'status' ? '状态变更明细' : '字段变更明细'"
+                      :rows="changeRows" :columns="changeColumns" :show-title="false" :show-toolbar="false" plain stripe
   >
-    <qt-table ref="changeTableRef" v-bind="changeTableStore">
-      <template #beforeValue="{ row }">
-        <dict-tag v-if="row.status && row.beforeValue != null && row.beforeValue !== ''" :value="row.beforeValue" :options="statusOptions" />
-        <span v-else>{{ displayRequestFieldValue(detail, row.fieldCode, row.beforeValue) }}</span>
-      </template>
-      <template #afterValue="{ row }">
-        <dict-tag v-if="row.status && row.afterValue != null && row.afterValue !== ''" :value="row.afterValue" :options="statusOptions" />
-        <span v-else>{{ displayRequestFieldValue(detail, row.fieldCode, row.afterValue) }}</span>
-      </template>
-    </qt-table>
-  </qt-wrap>
+    <template #beforeValue="{ row }">
+      <dict-tag v-if="row.status && row.beforeValue != null" :value="row.beforeValue" :options="statusOptions"/>
+      <span v-else>{{ displayRequestFieldValue(detail, row.fieldCode, row.beforeValue) }}</span>
+    </template>
+    <template #afterValue="{ row }">
+      <dict-tag v-if="row.status && row.afterValue != null" :value="row.afterValue" :options="statusOptions"/>
+      <span v-else>{{ displayRequestFieldValue(detail, row.fieldCode, row.afterValue) }}</span>
+    </template>
+  </RequestDetailTable>
 
   <template v-for="group in submodelGroups" :key="group.id">
-    <qt-wrap :columns="group.tableStore.columns" :config="group.tableStore.config"
-      :table-ref="group.tableRef" class="mb15"
+    <RequestDetailTable :title="submodelTitle(group)" :rows="group.rows" :columns="group.columns"
+                        row-key="snapshotKey" :pagination="approvalPage" :plain="!approvalPage" :stripe="submodelStripe"
+                        :class="{ 'approval-submodel': approvalPage }"
     >
-      <template #actions-data><div class="h2-titles">{{ group.name }}</div></template>
-      <qt-table :ref="el => group.tableRef = el" v-bind="group.tableStore">
-        <template #businessValue="{ row, column_data }">
-          {{ displaySnapshotValue(row.businessValues[column_data.fieldCode.toUpperCase()]) }}
-        </template>
-      </qt-table>
-    </qt-wrap>
+      <template #businessValue="{ row, column_data }">
+        {{ displaySnapshotValue(row.businessValues[column_data.fieldCode.toUpperCase()]) }}
+      </template>
+    </RequestDetailTable>
   </template>
 </template>
 
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue'
-
-function getFieldDataType(column) {
-  return String(column.dataType || '').trim().toUpperCase().replace(/\(.*\)$/, '')
-}
-
-function isAutomaticColumn(column) {
-  return String(column.encodingMode || '').toUpperCase() === 'AUTOMATIC'
-}
-
-function getFieldControl(column) {
-  const category = String(column.columnCategory || column.category || '').toUpperCase()
-  if (category === 'SYSTEM' || column.businessField === false) return 'readonly'
-  if (category === 'CLASS') return 'tree'
-  if (category === 'RELATION') return 'relation'
-  if (isAutomaticColumn(column)) return 'automatic'
-  if (column.dictTypeId != null && column.dictTypeId !== '') return 'dictionary'
-  if (isBooleanColumn(column)) return 'boolean'
-  if (isDateColumn(column)) return 'date'
-  if (isDateTimeColumn(column)) return 'datetime'
-  if (/TEXT|CLOB/.test(getFieldDataType(column))) return 'textarea'
-  return 'text'
-}
-
-function isLongText(column) { return getFieldControl(column) === 'textarea' }
-
-function isBooleanColumn(column) { return /^(BOOL|BOOLEAN)$/.test(getFieldDataType(column)) }
-
-function isDateColumn(column) { return getFieldDataType(column) === 'DATE' }
-
-function isDateTimeColumn(column) { return /^(DATETIME|TIMESTAMP)$/.test(getFieldDataType(column)) }
-
-function normalizeFieldFormValue(column, value) {
-  const text = String(value ?? '')
-  if (['dictionary', 'relation', 'tree'].includes(getFieldControl(column))) return text
-  if (isBooleanColumn(column)) {
-    if (value === true || text === '1' || text.toLowerCase() === 'true') return 'true'
-    if (value === false || text === '0' || text.toLowerCase() === 'false') return 'false'
-  }
-  if (isDateColumn(column) && /^\d{4}-\d{2}-\d{2}(?:$|[T ])/.test(text)) return text.slice(0, 10)
-  if (isDateTimeColumn(column) && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text)) {
-    const dateTime = text.replace('T', ' ').slice(0, 19)
-    return dateTime.length === 16 ? `${dateTime}:00` : dateTime
-  }
-  return text
-}
-
-function getSnapshotValue(values, code) {
-  const key = Object.keys(values).find(key => key.toUpperCase() === String(code).toUpperCase())
-  return key === undefined ? undefined : values[key]
-}
-
-function findSnapshotField(fields, code) {
-  return fields.find(field => field.code?.toUpperCase() === code.toUpperCase())
-}
-
-function buildSnapshotBusinessItems(fields, values, fieldValueLabels = {}) {
-  const items = fields.map(field => ({
-    fieldCode: field.code,
-    label: field.name || field.code,
-    longText: isLongText(field),
-    // 使用 value 而非 key，兼容业务字段编码中含有点号的历史快照。
-    value: displayRequestFieldValue({ fieldValueLabels }, field.code, getSnapshotValue(values, field.code)),
-    formatter: displaySnapshotValue
-  }))
-  // 弹窗内分类信息置顶，多行文本放到末尾，同组字段保持模型定义顺序。
-  const priority = item => item.longText ? 2 : item.label === '所属产品分类' ? 0 : 1
-  return items.sort((left, right) => priority(left) - priority(right))
-}
-
-function buildRequestChangeRows(detail, item) {
-  if (!item || requestContentKind(detail) === 'create') return []
-  if (requestContentKind(detail) === 'status') {
-    if (item.beforeStatus == null && item.targetStatus == null) return []
-    return [{ number: 1, fieldCode: 'STATUS', fieldName: '数据状态', status: true,
-      beforeValue: item.beforeStatus, afterValue: item.targetStatus }]
-  }
-  const fields = detail.fields || []
-  return buildFieldChangeRows(item, fields)
-    .filter(row => !['ID', 'CATEGORY_ID', 'VALID_FLAG', 'DEL_FLAG'].includes(row.fieldCode.toUpperCase()) &&
-      findSnapshotField(fields, row.fieldCode)?.category?.toUpperCase() !== 'SYSTEM')
-    .map((row, index) => ({ ...row, number: index + 1 }))
-}
-
-function buildFieldChangeRows(item, fields = []) {
-  if (!item) return []
-  const before = snapshotValues(item.beforeData)
-  const proposed = snapshotValues(item.proposedData)
-  // 提交快照可能只包含所选字段，未提交的字段保持原值，不能视为清空。
-  const rows = Object.entries(proposed).flatMap(([code, afterValue]) => {
-    if (['submodelChanges', 'targetRecordId'].includes(code)) return []
-    const field = findSnapshotField(fields, code)
-    const beforeValue = getSnapshotValue(before, code)
-    if (normalizeFieldFormValue(field || {}, beforeValue) === normalizeFieldFormValue(field || {}, afterValue)) return []
-    return [{ fieldCode: code, fieldName: field?.name || code, beforeValue, afterValue }]
-  })
-  if (item.beforeStatus !== item.targetStatus && item.targetStatus != null) {
-    rows.push({ fieldCode: 'STATUS', fieldName: '数据状态', beforeValue: item.beforeStatus,
-      afterValue: item.targetStatus, status: true })
-  }
-  if (item.changeType === 'VERSION_RESTORE' && item.currentVersionNo !== item.targetVersionNo) {
-    rows.push({ fieldCode: '_version', fieldName: '数据版本', beforeValue: item.currentVersionNo,
-      afterValue: item.targetVersionNo })
-  }
-  return rows.map((row, index) => ({ ...row, number: index + 1 }))
-}
-
-const requestNumberCollator = new Intl.Collator('zh-CN', { numeric: true })
-
-function sortRequestRows(rows, params = {}) {
-  if (!params.orderByColumn || !['ascending', 'descending'].includes(params.isAsc)) return rows
-  const direction = params.isAsc === 'descending' ? -1 : 1
-  return [...rows].sort((left, right) => direction * requestNumberCollator.compare(
-    String(left[params.orderByColumn] ?? ''), String(right[params.orderByColumn] ?? '')
-  ))
-}
-
-function parseSnapshot(value) {
-  if (!value) return {}
-  try {
-    const parsed = typeof value === 'string' ? JSON.parse(value) : value
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
-  } catch { return {} }
-}
-
-function snapshotValues(value) {
-  const snapshot = parseSnapshot(value)
-  return snapshot.values && typeof snapshot.values === 'object' && !Array.isArray(snapshot.values)
-    ? snapshot.values : snapshot
-}
-
-function displaySnapshotValue(value) {
-  if (value === undefined || value === null || value === '') return '-'
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
-}
-
-function displayRequestFieldValue(detail, code, value) {
-  const labels = getSnapshotValue(detail.fieldValueLabels || {}, code)
-  return displaySnapshotValue(labels?.[String(value)] ?? value)
-}
-
-function requestBusinessFields(detail) {
-  const fields = (detail.fields || []).filter(field => field.code && field.category?.toUpperCase() !== 'SYSTEM')
-  if (detail.fields?.length) {
-    return fields.sort((a, b) => (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER))
-  }
-  // 历史模型配置不可用时仍展示申请保存的业务字段，以快照编码作为列名。
-  const excluded = new Set(['ID', 'STATUS', 'CATEGORY_ID', 'VALID_FLAG', 'DEL_FLAG', 'TARGETRECORDID', 'SUBMODELCHANGES'])
-  const codes = (detail.items || []).flatMap(item => [
-    ...Object.keys(snapshotValues(item.beforeData)), ...Object.keys(snapshotValues(item.proposedData))
-  ]).map(code => code.toUpperCase()).filter(code => !excluded.has(code))
-  return [...new Set(codes)].map(code => ({ code, name: code }))
-}
-
-function requestContentKind(detail) {
-  return { CREATE: 'create', UPDATE: 'update', BATCH_UPDATE: 'update', STATUS_CHANGE: 'status' }[detail.changeType] || 'changes'
-}
-
-function requestSubmodelGroups(item) {
-  const changes = parseSnapshot(item?.proposedData).submodelChanges
-  if (!Array.isArray(changes)) return []
-  const groups = new Map()
-  changes.forEach((change, index) => {
-    if (!change || typeof change !== 'object' || !change.submodelId) return
-    const id = String(change.submodelId)
-    if (!groups.has(id)) groups.set(id, { id, name: change.submodelName || `子模型 ${id}`, fields: [], rows: [] })
-    const group = groups.get(id)
-    const configured = Array.isArray(change.fields) ? change.fields.filter(field => field?.code &&
-      field.category?.toUpperCase() !== 'SYSTEM') : []
-    const before = snapshotValues(change.beforeData)
-    const values = snapshotValues(change.values)
-    const fields = configured.length ? configured : requestBusinessFields({ items: [{ beforeData: before, proposedData: values }] })
-    fields.forEach(field => {
-      const existing = group.fields.find(saved => saved.code.toUpperCase() === field.code.toUpperCase())
-      if (!existing) group.fields.push({ ...field })
-      else if (configured.length && field.name) Object.assign(existing, field)
-    })
-    const merged = { ...Object.fromEntries(Object.entries(before).map(([code, value]) => [code.toUpperCase(), value])),
-      ...Object.fromEntries(Object.entries(values).map(([code, value]) => [code.toUpperCase(), value])) }
-    group.rows.push({
-      snapshotKey: String(index), number: group.rows.length + 1, operation: change.operation,
-      operationName: { CREATE: '新增', UPDATE: '修改', DELETE: '删除' }[change.operation] || change.operation || '-',
-      businessValues: merged, beforeData: before, proposedData: values
-    })
-  })
-  return [...groups.values()].map(group => ({
-    ...group,
-    rows: group.rows.map(row => ({
-      ...row,
-      ...Object.fromEntries(group.fields.map(field => [
-        `businessValues.${field.code.toUpperCase()}`, row.businessValues[field.code.toUpperCase()] ?? ''
-      ]))
-    }))
-  }))
-}
+import {computed, reactive} from 'vue'
+import {useWindowSize} from '@vueuse/core'
+import RequestDetailTable from './RequestDetailTable.vue'
+import {
+  approvalTableAppearance,
+  displayRequestFieldValue,
+  displaySnapshotValue,
+  requestBusinessFields,
+  requestChangeRows,
+  requestContentKind,
+  requestSubmodelGroups,
+  snapshotBusinessItems,
+  sortApprovalRowsByNumber
+} from '../../utils/requestDetail.js'
 
 const props = defineProps({
-  detail: { type: Object, required: true },
-  item: { type: Object, required: true },
-  statusOptions: { type: Array, default: () => [] }
+  detail: {type: Object, required: true},
+  item: {type: Object, required: true},
+  statusOptions: {type: Array, default: () => []},
+  singleRecordApproval: Boolean,
+  approvalPage: Boolean,
+  sortableNumber: Boolean,
+  submodelStripe: Boolean
 })
-const descriptionConfig = { fullContent: false, actions: { table: { show: false } } }
+const descriptionConfig = {fullContent: false, actions: {table: {show: false}}}
 const kind = computed(() => requestContentKind(props.detail))
-const businessItems = computed(() => buildSnapshotBusinessItems(requestBusinessFields(props.detail),
-  props.item.businessValues || {}, props.detail.fieldValueLabels))
-const changeRows = computed(() => buildRequestChangeRows(props.detail, props.item))
+const {width} = useWindowSize()
+const columns = computed(() => width.value < 800 ? 1 : width.value < 1200 ? 2 : 3)
+
+function submodelTitle(group) {
+  if (!props.approvalPage) return group.name
+  const title = kind.value === 'create' ? '新增子模型数据信息' : '子模型变更信息'
+  return group.name ? `${title}（${group.name}）` : title
+}
+
+// 单条新增按字段展示提交值，单条修改按字段展示差异；批量申请由外层表格按记录展示。
+const showApprovalTable = computed(() => props.singleRecordApproval &&
+    (kind.value === 'create' || props.detail.changeType === 'UPDATE'))
+const businessItems = computed(() => snapshotBusinessItems(requestBusinessFields(props.detail),
+    props.item.businessValues || {}, props.detail.fieldValueLabels))
+const approvalPageSize = 20
+const createFieldRows = computed(() => businessItems.value.map((field, index) => ({...field, number: index + 1})))
+const createFieldColumns = [
+  {prop: 'number', label: '编号', width: 65, align: 'left'},
+  {prop: 'label', label: '字段名称', minWidth: 150, align: 'left', showOverflowTooltip: true},
+  {prop: 'value', label: '新增数据值', minWidth: 200, align: 'left', showOverflowTooltip: true}
+]
+const changeRows = computed(() => requestChangeRows(props.detail, props.item))
 const fieldColumns = reactive([
-  { prop: 'number', label: '编号', width: 80, sortable: 'custom' },
-  { prop: 'fieldName', label: '字段名称', width: 180, align: 'left', showOverflowTooltip: { effect: 'light' } },
-  { prop: 'beforeValue', label: '修改前值', minWidth: 240, align: 'left', slot: 'beforeValue', showOverflowTooltip: { effect: 'light' } },
-  { prop: 'afterValue', label: '修改后值', minWidth: 240, align: 'left', slot: 'afterValue', showOverflowTooltip: { effect: 'light' } }
+  {prop: 'number', label: '编号', width: 80, sortable: 'custom'},
+  {prop: 'fieldName', label: '字段名称', width: 180, align: 'left', showOverflowTooltip: {effect: 'light'}},
+  {
+    prop: 'beforeValue',
+    label: '修改前值',
+    minWidth: 240,
+    align: 'left',
+    slot: 'beforeValue',
+    showOverflowTooltip: {effect: 'light'}
+  },
+  {
+    prop: 'afterValue',
+    label: '修改后值',
+    minWidth: 240,
+    align: 'left',
+    slot: 'afterValue',
+    showOverflowTooltip: {effect: 'light'}
+  }
 ])
 const statusColumns = reactive(fieldColumns.map(column => ({
-  ...column, label: { beforeValue: '变更前状态', afterValue: '变更后状态' }[column.prop] || column.label
+  ...column, label: {beforeValue: '变更前状态', afterValue: '变更后状态'}[column.prop] || column.label
 })))
+const updateColumnOptions = {
+  number: {width: 65, align: 'left', sortable: false},
+  fieldName: {width: 145},
+  beforeValue: {minWidth: 155},
+  afterValue: {minWidth: 155}
+}
+const updateApprovalColumns = fieldColumns.map(column => ({...column, ...updateColumnOptions[column.prop]}))
 const changeColumns = computed(() => kind.value === 'status' ? statusColumns : fieldColumns)
-const changeTableRef = ref(null)
-const changeTableStore = reactive({
-  config: {
-    initResquest: false,
-    fullContent: false,
-    autoPagination: true,
-    pagination: { notAutoScroll: true },
-    actions: { show: false },
-    table: { rowKey: 'number', stripe: true, border: false }
-  },
-  columns: changeColumns,
-  func: async params => ({ data: sortRequestRows(changeRows.value.map(row => ({
-    ...row, beforeValue: row.beforeValue ?? '', afterValue: row.afterValue ?? ''
-  })), params) })
+// 仅为需要排序的入口复制并调整编号列，避免修改其他弹窗共用的列配置。
+const approvalColumns = computed(() => {
+  const columns = kind.value === 'create' ? createFieldColumns : updateApprovalColumns
+  if (!props.sortableNumber) return columns
+  const [numberColumn, ...remainingColumns] = columns
+  return [{...numberColumn, width: 80, sortable: 'custom'}, ...remainingColumns]
 })
+const approvalRows = computed(() => kind.value === 'create' ? createFieldRows.value : changeRows.value)
+const approvalTableConfig = computed(() => {
+  const isCreate = kind.value === 'create'
+  return {
+    autoPagination: true,
+    notPagination: approvalRows.value.length <= approvalPageSize,
+    table: {...approvalTableAppearance, rowKey: isCreate ? 'fieldCode' : 'number'},
+    pagination: {
+      params: {pageNum: 1, pageSize: approvalPageSize},
+      pageSizes: [10, 20, 30, 50],
+      pagerCount: 5,
+      notAutoScroll: true
+    }
+  }
+})
+
+async function loadApprovalRows(params) {
+  return {data: sortApprovalRowsByNumber(approvalRows.value, params)}
+}
+
+// 生命周期操作不涉及子模型字段，不能将历史快照中的子模型内容当成这次变更。
 const submodelGroups = computed(() => {
   if (kind.value === 'status') return []
   return requestSubmodelGroups(props.item).map(group => {
-    return reactive({
+    return {
       ...group,
-      tableRef: null,
-      tableStore: {
-        config: {
-          initResquest: false,
-          fullContent: false,
-          notPagination: true,
-          actions: { table: { search: false } },
-          table: { rowKey: 'snapshotKey', stripe: true, border: false }
-        },
-        columns: [
-          { prop: 'number', label: '编号', width: 80, sortable: 'custom' },
-          ...group.fields.map(field => ({
-            prop: `businessValues.${field.code.toUpperCase()}`, fieldCode: field.code,
-            label: field.name || field.code, minWidth: 150, align: 'left', slot: 'businessValue',
-            showOverflowTooltip: { effect: 'light' }
-          })),
-          ...(kind.value === 'create' || props.detail.changeType === 'BATCH_IMPORT'
-            ? [] : [{ prop: 'operationName', label: '操作类型', width: 110 }])
-        ],
-        func: async params => ({ data: sortRequestRows(group.rows, params) })
-      }
-    })
+      columns: [
+        {prop: 'number', label: '编号', width: 80, sortable: 'custom'},
+        ...group.fields.map(field => ({
+          prop: `businessValues.${field.code.toUpperCase()}`, fieldCode: field.code,
+          label: field.name || field.code, minWidth: 150, align: 'left', slot: 'businessValue',
+          showOverflowTooltip: {effect: 'light'}
+        })),
+        ...(kind.value === 'create' || props.detail.changeType === 'BATCH_IMPORT'
+            ? [] : [{prop: 'operationName', label: '操作类型', width: 110}])
+      ]
+    }
   })
 })
-
-watch([changeRows, submodelGroups], async () => {
-  await nextTick()
-  changeTableRef.value?.resetQuery()
-  submodelGroups.value.forEach(group => group.tableRef?.resetQuery())
-}, { immediate: true })
 </script>
+
+<style scoped>
+.approval-submodel {
+  margin-top: 24px;
+}
+</style>

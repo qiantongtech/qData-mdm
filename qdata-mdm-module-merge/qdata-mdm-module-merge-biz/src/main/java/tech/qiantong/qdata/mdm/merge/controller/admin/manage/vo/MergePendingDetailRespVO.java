@@ -41,6 +41,11 @@ import java.util.Map;
 public class MergePendingDetailRespVO {
     private Long id;
     private Long modelId;
+    private String modelName;
+    private String modelCode;
+    private String businessName;
+    /** 当前审批实例对应的提交原因。 */
+    private String submitReason;
     private Long modelVersionId;
     private String modelVersionNo;
     private Long modelVersionStatus;
@@ -64,6 +69,7 @@ public class MergePendingDetailRespVO {
     private String qualityMessage;
     private String qualityDetail;
     private String errorMessage;
+    private String rejectionReason;
     private String flowInstanceId;
     private Long requestId;
     private Long targetRecordId;

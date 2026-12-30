@@ -43,6 +43,10 @@ public class MasterChangeRequestPageReqVO extends PageParam {
     @Size(max = 19, message = "主数据ID长度不能超过19位")
     @Pattern(regexp = "^$|^[1-9]\\d*$", message = "主数据ID格式无效")
     private String masterDataId;
+    @Size(max = 100, message = "主数据名称不能超过100字")
+    private String masterDataName;
+    @Pattern(regexp = "^$|MANUAL|IMPORT|MERGE", message = "数据来源无效")
+    private String dataSource;
     @Pattern(regexp = "^$|CREATE|UPDATE|BATCH_UPDATE|BATCH_IMPORT|STATUS_CHANGE|VERSION_RESTORE",
             message = "维护操作类型无效")
     private String changeType;

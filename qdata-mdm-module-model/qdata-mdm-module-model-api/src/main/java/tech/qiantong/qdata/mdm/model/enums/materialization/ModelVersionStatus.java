@@ -52,7 +52,11 @@ public enum ModelVersionStatus {
     /**
      * 业务逻辑删除，物理表和历史数据保留。
      */
-    DELETED(4L);
+    DELETED(4L),
+    /**
+     * 模型定义的展示和筛选状态。审批期间保留数据库里的实际版本状态。
+     */
+    APPROVING(5L);
 
     /**
      * 对应现有数据库数字状态，不使用枚举序号。

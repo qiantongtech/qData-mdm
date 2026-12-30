@@ -55,9 +55,13 @@ public class ModelBasePublishRespVO {
      */
     private Long baseInstanceId;
     /**
-     * SUCCEEDED才表示本次成功；失败、待提交及结果不明保持各自原状态。
+     * APPROVING 表示已提交审批，SUCCEEDED 才表示物化成功。
      */
     private String status;
+    /**
+     * 发布审批流程实例，不是物化实例。
+     */
+    private String processInstanceId;
     /**
      * 当前处理阶段；补偿后为COMPENSATE，不能当作原始失败阶段。
      */

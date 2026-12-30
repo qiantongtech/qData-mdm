@@ -24,17 +24,10 @@
 
 package tech.qiantong.qdata.mdm.model.service.base;
 
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelBasePublishRespVO;
 import com.baomidou.mybatisplus.extension.service.IService;
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelBasePageReqVO;
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelBaseBatchReqVO;
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelBaseBatchPublishReqVO;
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelBaseBatchRespVO;
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelBasePublishReqVO;
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelBaseSaveReqVO;
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelRelationGraphReqVO;
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelRelationGraphRespVO;
+import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalRespDTO;
+import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.*;
 import tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelBaseDO;
 
 import java.util.Collection;
@@ -49,17 +42,17 @@ import java.util.List;
 public interface IModelBaseService extends IService<ModelBaseDO> {
 
     /**
-     * 按 ID 批量读取模型展示信息，包含当前版本、正式版本和归属位置。
-     */
-    List<ModelBaseDO> getModelBaseListByIds(Collection<Long> modelIds);
-
-    /**
      * 获得主数据模型基本信息分页列表
      *
      * @param pageReqVO 分页请求
      * @return 主数据模型基本信息分页列表
      */
     PageResult<ModelBaseDO> getModelBasePage(ModelBasePageReqVO pageReqVO);
+
+    /**
+     * 批量查询模型展示信息，包含版本和归属路径，不加载字段和子模型。
+     */
+    List<ModelBaseDO> getModelBaseListByIds(Collection<Long> modelIds);
 
     /**
      * 创建主数据模型基本信息
@@ -70,27 +63,30 @@ public interface IModelBaseService extends IService<ModelBaseDO> {
     Long createModelBase(ModelBaseSaveReqVO createReqVO);
 
     /**
-     * 更新主数据模型基本信息
+     * 保存模型定义。已发布模型提交修改审批，草稿和修订版直接保存。
      *
-     * @param updateReqVO 主数据模型基本信息信息
+     * @param updateReqVO 包含模型版本、字段和子模型的修改请求
      */
     int updateModelBase(ModelBaseSaveReqVO updateReqVO);
 
+    /**
+     * 按提交时的模型版本和流程实例处理终态通知。
+     */
+    void finishApproval(ApprovalRespDTO approval);
+
 
     /**
-     * 发布模型当前版本，只有物化和正式保存全部成功才返回成功结果。
-     *
-     * @return 本次处理的实例ID、版本、执行及补偿状态
+     * 提交当前版本的发布审批，返回审批实例ID和待发布版本。
      */
     ModelBasePublishRespVO publishModelBase(Long modelId, ModelBasePublishReqVO publishReqVO, Long userId, String updateBy);
 
     /**
-     * 批量发布模型，整批共用一个数据连接，逐项返回执行结果。
+     * 使用同一数据连接逐个提交发布审批，返回每个模型的送审结果。
      */
     ModelBaseBatchRespVO batchPublishModelBase(ModelBaseBatchPublishReqVO request, Long userId, String userName);
 
     /**
-     * 批量停用已发布的模型，复用单模型停用流程。
+     * 逐个提交已发布模型的停用审批，不在批量提交时封存版本。
      */
     ModelBaseBatchRespVO batchDisableModelBase(ModelBaseBatchReqVO request, Long userId, String userName);
 
@@ -101,7 +97,7 @@ public interface IModelBaseService extends IService<ModelBaseDO> {
 
 
     /**
-     * 停用模型，将当前版本置为封存状态。
+     * 提交停用审批，通过后将当前版本置为封存状态。
      */
     int disableModelBase(Long modelId, Long userId, String updateBy);
 

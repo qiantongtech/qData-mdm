@@ -24,33 +24,35 @@
 
 <template>
   <section v-if="models.length" v-loading="loading">
-    <div class="submodel-editor-table">
-      <div v-if="activeModel" class="justify-between mb15">
-        <el-button class="submodel-add-button" plain type="primary" icon="Plus"
+    <QtEditorTable ref="tableRef" v-bind="tableStore" class="submodel-editor-table"
+                   :show-table="!activeMessage"
+    >
+      <template #actions>
+        <el-button v-if="activeModel" class="submodel-add-button" plain type="primary" icon="Plus"
                    :disabled="disabled || !activeAvailable"
                    @click="openCreate"
         >新增{{ activeModel.name || '子数据' }}
         </el-button>
-      </div>
+      </template>
 
-      <el-tabs v-model="activeId" class="demo-tabs" @tab-change="changeModel">
-        <qt-tab-pane v-for="model in models" :key="model.id" :name="String(model.id)"
-                     :label="model.name" :disabled="disabled || model.available === false"
-        />
-      </el-tabs>
+      <template #tabs>
+        <el-tabs v-model="activeId" class="demo-tabs" @tab-change="changeModel">
+          <qt-tab-pane v-for="model in models" :key="model.id" :name="String(model.id)"
+                       :label="model.name" :disabled="disabled || model.available === false"
+          />
+        </el-tabs>
+      </template>
 
-      <el-empty v-if="activeMessage" :description="activeMessage" />
-      <qt-wrap v-else :columns="tableStore.columns" :config="tableStore.config" :table-ref="tableRef" class="mt10">
-        <qt-table ref="tableRef" v-bind="tableStore">
-          <template #recordId="{ row }">{{ row.ID || '保存后生成' }}</template>
-          <template #action="{ row }">
-            <el-button v-if="row._state !== 'delete'" link type="primary" icon="Edit" :disabled="disabled" @click="openEdit(row)">修改</el-button>
-            <el-button v-if="row._state !== 'delete'" link type="danger" icon="Delete" :disabled="disabled" @click="removeRow(row)">删除</el-button>
-            <el-button v-else link type="primary" :disabled="disabled" @click="restoreRow(row)">撤销</el-button>
-          </template>
-        </qt-table>
-      </qt-wrap>
-    </div>
+      <template v-if="activeMessage" #message>
+        <el-empty :description="activeMessage" />
+      </template>
+      <template #recordId="{ row }">{{ row.ID || '保存后生成' }}</template>
+      <template #action="{ row }">
+        <el-button v-if="row._state !== 'delete'" link type="primary" icon="Edit" :disabled="disabled" @click="openEdit(row)">修改</el-button>
+        <el-button v-if="row._state !== 'delete'" link type="danger" icon="Delete" :disabled="disabled" @click="removeRow(row)">删除</el-button>
+        <el-button v-else link type="primary" :disabled="disabled" @click="restoreRow(row)">撤销</el-button>
+      </template>
+    </QtEditorTable>
 
     <div ref="editorDialogContainer" class="app-container" v-show="editorVisible">
     <el-dialog v-if="editorDialogContainer" v-model="editorVisible" :title="editorTitle" width="800px"
@@ -86,149 +88,12 @@
 import { computed, getCurrentInstance, nextTick, reactive, ref, watch, watchEffect } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { getMasterSubmodelDefinitions, getMasterSubmodels } from '@/api/master/data/data'
+import QtEditorTable from '@/components/QtEditorTable/index.vue'
 import MasterFieldInput from './MasterFieldInput.vue'
-
-function getFieldDataType(column) {
-  return String(column.dataType || '').trim().toUpperCase().replace(/\(.*\)$/, '')
-}
-
-function isAutomaticColumn(column) {
-  return String(column.encodingMode || '').toUpperCase() === 'AUTOMATIC'
-}
-
-function getFieldControl(column) {
-  const category = String(column.columnCategory || column.category || '').toUpperCase()
-  if (category === 'SYSTEM' || column.businessField === false) return 'readonly'
-  if (category === 'CLASS') return 'tree'
-  if (category === 'RELATION') return 'relation'
-  if (isAutomaticColumn(column)) return 'automatic'
-  if (column.dictTypeId != null && column.dictTypeId !== '') return 'dictionary'
-  if (isBooleanColumn(column)) return 'boolean'
-  if (isDateColumn(column)) return 'date'
-  if (isDateTimeColumn(column)) return 'datetime'
-  if (/TEXT|CLOB/.test(getFieldDataType(column))) return 'textarea'
-  if (isIntegerColumn(column)) return 'integer'
-  if (isDecimalColumn(column)) return 'decimal'
-  return 'text'
-}
-
-function isBooleanColumn(column) { return /^(BOOL|BOOLEAN)$/.test(getFieldDataType(column)) }
-
-function isDateColumn(column) { return getFieldDataType(column) === 'DATE' }
-
-function isDateTimeColumn(column) { return /^(DATETIME|TIMESTAMP)$/.test(getFieldDataType(column)) }
-
-function isIntegerColumn(column) { return /^(BIGINT|INTEGER|SMALLINT|INT|TINYINT)$/.test(getFieldDataType(column)) }
-
-function isDecimalColumn(column) { return /^(DECIMAL|NUMBER|NUMERIC|FLOAT|DOUBLE|REAL)$/.test(getFieldDataType(column)) }
-
-function normalizeFieldFormValue(column, value) {
-  const text = String(value ?? '')
-  if (['dictionary', 'relation', 'tree'].includes(getFieldControl(column))) return text
-  if (isBooleanColumn(column)) {
-    if (value === true || text === '1' || text.toLowerCase() === 'true') return 'true'
-    if (value === false || text === '0' || text.toLowerCase() === 'false') return 'false'
-  }
-  if (isDateColumn(column) && /^\d{4}-\d{2}-\d{2}(?:$|[T ])/.test(text)) return text.slice(0, 10)
-  if (isDateTimeColumn(column) && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text)) {
-    const dateTime = text.replace('T', ' ').slice(0, 19)
-    return dateTime.length === 16 ? `${dateTime}:00` : dateTime
-  }
-  return text
-}
-
-// 校验日期及时间范围，包含闰年和每月天数。
-function isValidFieldDate(text, withTime) {
-  const match = text.match(withTime
-    ? /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/
-    : /^(\d{4})-(\d{2})-(\d{2})$/)
-  if (!match) return false
-  const [, year, month, day, hour = 0, minute = 0, second = 0] = match.map(Number)
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-  return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1] &&
-    hour <= 23 && minute <= 59 && second <= 59
-}
-
-function getFieldError(column, value) {
-  const raw = String(value ?? '')
-  const text = raw.trim()
-  const control = getFieldControl(column)
-  const dataType = getFieldDataType(column)
-  if (['readonly', 'automatic'].includes(control)) return ''
-  if (!text && (column.required || column.nameField)) return `${column.label}不能为空`
-  if (control === 'dictionary' && text && Array.isArray(column.referenceOptions) &&
-      !column.referenceOptions.some(option => String(option.value) === raw)) {
-    return `${column.label}请选择有效的参考数据`
-  }
-  if (/^(STRING|VARCHAR2?|N?CHAR|N?VARCHAR2?|TEXT|CLOB)$/.test(dataType) &&
-      Number(column.dataLength) > 0 && Array.from(raw).length > Number(column.dataLength)) {
-    return `${column.label}不能超过 ${column.dataLength} 字`
-  }
-  if (!text) return ''
-  if (isBooleanColumn(column) && !(control === 'boolean' ? /^(true|false)$/ : /^(true|false|0|1)$/).test(text)) {
-    return `${column.label}请选择是或否`
-  }
-  if (isIntegerColumn(column) && !/^-?\d+$/.test(text)) return `${column.label}须为整数`
-  if (isIntegerColumn(column) && (BigInt(text) < BigInt('-9223372036854775808') || BigInt(text) > BigInt('9223372036854775807'))) {
-    return `${column.label}超出整数范围`
-  }
-  if (isDecimalColumn(column) && !/^-?\d+(\.\d+)?$/.test(text)) return `${column.label}须为数字`
-  if (/^(DECIMAL|NUMBER|NUMERIC)$/.test(dataType)) {
-    const [integer, fraction = ''] = text.replace(/^-/, '').split('.')
-    const integerDigits = integer.replace(/^0+/, '').length
-    const precision = Number(column.dataLength)
-    const hasScale = column.dataScale != null && column.dataScale !== ''
-    const scale = column.dataScale == null || column.dataScale === '' ? 0 : Number(column.dataScale)
-    if (((hasScale || precision > 0) && fraction.length > scale) ||
-        (precision > 0 && (integerDigits + fraction.length > precision ||
-          integerDigits > precision - scale))) {
-      return `${column.label}超过模型配置的数字精度`
-    }
-  }
-  if ((isDateColumn(column) || isDateTimeColumn(column)) && !isValidFieldDate(text, isDateTimeColumn(column))) {
-    return `${column.label}的日期格式不正确`
-  }
-  return ''
-}
-
-function getFieldRules(column) {
-  return [{
-    required: !['readonly', 'automatic'].includes(getFieldControl(column)) && Boolean(column.required || column.nameField),
-    validator: (_rule, value, callback) => {
-      const error = getFieldError(column, value)
-      callback(error ? new Error(error) : undefined)
-    },
-    trigger: ['blur', 'change']
-  }]
-}
-
-function serializeFieldValues(columns, values) {
-  return Object.fromEntries(columns.filter(column => getFieldControl(column) !== 'readonly' &&
-    !(isAutomaticColumn(column) && (values[column.prop] == null || values[column.prop] === '')))
-    .map(column => [column.prop, values[column.prop] == null ? '' : String(values[column.prop])]))
-}
-
-// 仅提交修改过的字段，将清空操作转换为 null。
-function serializeFieldChanges(columns, values, original) {
-  const current = serializeFieldValues(columns, values)
-  const before = serializeFieldValues(columns, original)
-  return Object.fromEntries(columns.filter(column => Object.hasOwn(current, column.prop) &&
-    normalizeFieldFormValue(column, current[column.prop]) !== normalizeFieldFormValue(column, before[column.prop]))
-    .map(column => [column.prop, current[column.prop] === '' ? null : current[column.prop]]))
-}
-
-// 按子表顺序合并同次发布的维护字段配置。
-function mergeMaintenanceColumns(columns, configuredColumns) {
-  const configured = new Map(configuredColumns.map(column => [column.prop.toUpperCase(), column]))
-  return columns.map(column => {
-    const config = configured.get(column.prop.toUpperCase())
-    if (!config) {
-      throw new Error(`字段 ${column.label || column.prop} 与成功发布配置不一致，请重新打开页面`)
-    }
-    return { ...column, ...config, prop: column.prop }
-  })
-}
+import { mergeMaintenanceColumns } from '../utils/maintenanceDefinition'
+import {
+  fieldFormValue, fieldError, fieldRules, isAutomaticColumn, serializeFieldValues, serializeFieldChanges
+} from '../utils/maintenanceField'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -289,19 +154,12 @@ const currentBusinessColumns = computed(() => businessColumnsFor(activeStore.val
 const activeMessage = computed(() => maintenanceDefinitions.value.get(activeId.value)?.error || activeModel.value?.message || '')
 const activeAvailable = computed(() => activeModel.value?.available !== false && !activeMessage.value)
 const editorTitle = computed(() => `${editorMode.value === 'create' ? '新增' : '修改'}${activeModel.value?.name || '子模型数据'}`)
-const editorRules = computed(() => Object.fromEntries(currentBusinessColumns.value.map(column => [column.prop, getFieldRules(column)])))
+const editorRules = computed(() => Object.fromEntries(currentBusinessColumns.value.map(column => [column.prop, fieldRules(column)])))
 const serializedChanges = computed(() => serializeChanges())
 const tableStore = reactive({
   config: {
-    fullContent: false,
     notPagination: withoutPagination.value,
-    actions: { show: false },
     table: {
-      class: 'field-design-table',
-      stripe: true,
-      height: 400,
-      rowStyle: { height: '48px' },
-      scrollbarAlwaysOn: false,
       rowKey: '_key',
       style: {}
     }
@@ -346,7 +204,7 @@ watchEffect(() => {
     : { '--el-table-fixed-right-column': 'none' }
   tableStore.columns = [
     ...(props.mode === 'create' ? [] : [
-      { label: '编号', prop: 'ID', slot: 'recordId', width: 60, align: 'center', showOverflowTooltip: { effect: 'light' } }
+      { label: '编号', prop: 'ID', slot: 'recordId', minWidth: 130, showOverflowTooltip: { effect: 'light' } }
     ]),
     ...currentBusinessColumns.value.map(column => ({
       label: column.label,
@@ -505,7 +363,7 @@ function openCreate() {
   editorMode.value = 'create'
   editingKey.value = ''
   resetEditor(Object.fromEntries(currentBusinessColumns.value.map(column =>
-    [column.prop, normalizeFieldFormValue(column, isAutomaticColumn(column) ? '' : column.defaultValue ?? '')])))
+    [column.prop, fieldFormValue(column, isAutomaticColumn(column) ? '' : column.defaultValue ?? '')])))
 }
 
 function openEdit(row) {
@@ -518,7 +376,7 @@ function resetEditor(values) {
   editorLoadErrors.value = {}
   Object.keys(editorForm).forEach(key => delete editorForm[key])
   currentBusinessColumns.value.forEach(column => {
-    editorForm[column.prop] = normalizeFieldFormValue(column, values[column.prop])
+    editorForm[column.prop] = fieldFormValue(column, values[column.prop])
   })
   editorVisible.value = true
   nextTick(() => editorFormRef.value?.clearValidate())
@@ -604,7 +462,7 @@ async function validate() {
     for (const [index, row] of rows.entries()) {
       if (row._state === 'original') continue
       for (const column of columns) {
-        const error = getFieldError(column, row[column.prop])
+        const error = fieldError(column, row[column.prop])
         if (error) {
           activeId.value = String(model.id)
           proxy.$modal.msgWarning(`${model.name}第 ${index + 1} 行：${error}`)

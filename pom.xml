@@ -13,7 +13,7 @@
     <description>qData开源主数据平台</description>
 
     <properties>
-        <qdata-mdm.version>1.1.0</qdata-mdm.version>
+        <qdata-mdm.version>1.1.1</qdata-mdm.version>
         <!-- 内嵌工作流 flyflow-spring-boot-starter -->
         <flyflow.version>3.0.0-SNAPSHOT</flyflow.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

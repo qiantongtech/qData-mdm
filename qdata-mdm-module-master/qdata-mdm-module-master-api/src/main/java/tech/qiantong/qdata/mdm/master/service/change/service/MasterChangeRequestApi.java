@@ -27,8 +27,17 @@ package tech.qiantong.qdata.mdm.master.service.change.service;
 import tech.qiantong.qdata.mdm.master.change.dto.MasterChangeRequestSubmitReqDTO;
 import tech.qiantong.qdata.mdm.master.change.dto.MasterChangeRequestSubmitRespDTO;
 
-/** 其他模块只需依赖master-api，提交最终业务字段值即可创建主数据申请。 */
+import java.util.Map;
+
+/**
+ * 其他模块只需依赖master-api，提交最终业务字段值即可创建主数据申请。
+ */
 public interface MasterChangeRequestApi {
+
+    /**
+     * 按当前发布版本只读预检新增字段，不占用自动编码或创建申请。返回可由用户修正的字段错误。
+     */
+    Map<String, String> validateCreateValues(Long instanceId, Map<String, String> values);
 
     /**
      * 复用单条新增、修改申请流程，创建已通过申请并交由执行器异步生效。

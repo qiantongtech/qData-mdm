@@ -30,7 +30,10 @@
 
     <!-- 所有申请入口共用项目库行锁；持有到申请、明细和任务统一提交或回滚。 -->
     <select id="lockModelForMaintenance" resultType="long">
-        SELECT ID FROM MODEL_BASE WHERE ID = #{modelId} FOR UPDATE
+        SELECT ID
+        FROM MODEL_BASE
+        WHERE ID = #{modelId}
+        FOR UPDATE
     </select>
 
     <resultMap id="PendingRecordRequestResult"
@@ -42,19 +45,23 @@
 
     <select id="selectPendingRecordRequests" resultMap="PendingRecordRequestResult">
         SELECT COALESCE(i.RESULT_MASTER_RECORD_ID, i.MASTER_RECORD_ID) AS RECORD_ID,
-               r.ID AS REQUEST_ID, r.REQUEST_NO
+            r.ID AS REQUEST_ID, r.REQUEST_NO
         FROM MASTER_CHANGE_REQUEST_ITEM i
         INNER JOIN MASTER_CHANGE_REQUEST r ON r.ID = i.REQUEST_ID
         WHERE r.MODEL_ID = #{modelId}
-          AND (r.STATUS = '0' OR (r.STATUS = '1' AND r.EXECUTE_STATUS IN ('0', '1')))
-          AND r.SUBMIT_TIME IS NOT NULL
-          AND r.VALID_FLAG = '1' AND r.DEL_FLAG = '0'
-          AND i.VALID_FLAG = '1' AND i.DEL_FLAG = '0'
-          AND COALESCE(i.RESULT_MASTER_RECORD_ID, i.MASTER_RECORD_ID) IN
-          <foreach collection="recordIds" item="recordId" open="(" separator="," close=")">
-              #{recordId}
-          </foreach>
-        ORDER BY r.ID, i.ITEM_NO, i.ID
+            AND (r.STATUS = '0' OR (r.STATUS = '1' AND r.EXECUTE_STATUS IN ('0', '1')))
+            AND r.SUBMIT_TIME IS NOT NULL
+            AND r.VALID_FLAG = '1'
+            AND r.DEL_FLAG = '0'
+            AND i.VALID_FLAG = '1'
+            AND i.DEL_FLAG = '0'
+            AND COALESCE(i.RESULT_MASTER_RECORD_ID, i.MASTER_RECORD_ID) IN
+            <foreach collection="recordIds" item="recordId" open="(" separator="," close=")">
+                #{recordId}
+            </foreach>
+        ORDER BY r.ID,
+            i.ITEM_NO,
+            i.ID
     </select>
 
     <resultMap id="PendingCountResult"
@@ -66,6 +73,7 @@
     <resultMap id="ApprovalHeaderResult"
                type="tech.qiantong.qdata.mdm.master.dal.dto.change.MasterChangeRequestApprovalDTO">
         <id property="id" column="ID"/>
+        <result property="changeSource" column="CHANGE_SOURCE"/>
         <result property="requestNo" column="REQUEST_NO"/>
         <result property="requestName" column="REQUEST_NAME"/>
         <result property="changeType" column="CHANGE_TYPE"/>
@@ -95,12 +103,15 @@
     <select id="selectPendingCountsByModelIds" resultMap="PendingCountResult">
         SELECT MODEL_ID, COUNT(1) AS PENDING_COUNT
         FROM MASTER_CHANGE_REQUEST
-        WHERE CHANGE_SOURCE = 'MANUAL' AND STATUS = '0' AND SUBMIT_TIME IS NOT NULL
-          AND VALID_FLAG = '1' AND DEL_FLAG = '0'
-          AND MODEL_ID IN
-          <foreach collection="modelIds" item="modelId" open="(" separator="," close=")">
-              #{modelId}
-          </foreach>
+        WHERE CHANGE_SOURCE = 'MANUAL'
+            AND STATUS = '0'
+            AND SUBMIT_TIME IS NOT NULL
+            AND VALID_FLAG = '1'
+            AND DEL_FLAG = '0'
+            AND MODEL_ID IN
+            <foreach collection="modelIds" item="modelId" open="(" separator="," close=")">
+                #{modelId}
+            </foreach>
         GROUP BY MODEL_ID
     </select>
 
@@ -108,56 +119,139 @@
     <select id="selectPendingCountByModelId" resultType="long">
         SELECT COUNT(1)
         FROM MASTER_CHANGE_REQUEST
-        WHERE MODEL_ID = #{modelId} AND CHANGE_SOURCE = 'MANUAL' AND STATUS = '0'
-          AND SUBMIT_TIME IS NOT NULL AND VALID_FLAG = '1' AND DEL_FLAG = '0'
+        WHERE MODEL_ID = #{modelId}
+            AND CHANGE_SOURCE = 'MANUAL'
+            AND STATUS = '0'
+            AND SUBMIT_TIME IS NOT NULL
+            AND VALID_FLAG = '1'
+            AND DEL_FLAG = '0'
     </select>
 
     <sql id="ApprovalHeaderColumns">
-        r.ID, r.REQUEST_NO, r.REQUEST_NAME, r.CHANGE_TYPE, r.INSTANCE_ID, r.EXECUTION_ID,
-        r.STATUS, r.EXECUTE_STATUS,
-        r.APPLICANT_ID, r.APPLY_REASON, r.FLOW_INSTANCE_ID, r.ITEM_COUNT,
-        r.SUCCESS_ITEM_COUNT, r.FAIL_ITEM_COUNT, r.SUBMIT_TIME, r.FINISH_TIME,
-        r.TERMINATE_REASON, r.EXECUTE_MESSAGE
+        r.ID, r.REQUEST_NO, r.REQUEST_NAME, r.CHANGE_TYPE, r.INSTANCE_ID, r.EXECUTION_ID, r.STATUS,
+            r.EXECUTE_STATUS, r.APPLICANT_ID, r.APPLY_REASON, r.FLOW_INSTANCE_ID, r.ITEM_COUNT,
+            r.SUCCESS_ITEM_COUNT, r.FAIL_ITEM_COUNT, r.SUBMIT_TIME, r.FINISH_TIME,
+            r.TERMINATE_REASON, r.EXECUTE_MESSAGE
     </sql>
+
+    <!-- 业务层已按可见流程编号筛出申请主键；分组是为了限制单个 IN 列表的长度。 -->
+    <sql id="ProcessRequestFilter">
+        <if test="processRequestIdGroups != null">
+            AND
+            <foreach collection="processRequestIdGroups" item="ids" open="(" separator=" OR " close=")">
+                r.ID IN
+                <foreach collection="ids" item="id" open="(" separator="," close=")">
+                        #{id}
+                </foreach>
+            </foreach>
+        </if>
+    </sql>
+
+    <!-- 按原记录或执行结果记录关联申请。用 EXISTS 避免同批多条匹配明细放大分页总数。 -->
+    <sql id="RecordApprovalFromWhere">
+        FROM MASTER_CHANGE_REQUEST r
+        WHERE r.MODEL_ID = #{modelId}
+            AND r.CHANGE_SOURCE = 'MANUAL'
+            AND r.SUBMIT_TIME IS NOT NULL
+            AND r.VALID_FLAG = '1'
+            AND r.DEL_FLAG = '0'
+        <if test="req != null and req.changeType != null and req.changeType != ''">
+            AND r.CHANGE_TYPE = #{req.changeType}
+        </if>
+        <if test="req != null and req.approvalStatus != null and req.approvalStatus != ''">
+            AND r.STATUS = #{req.approvalStatus}
+        </if>
+            AND EXISTS (
+                SELECT 1
+                FROM MASTER_CHANGE_REQUEST_ITEM i
+                WHERE i.REQUEST_ID = r.ID
+                    AND (
+                        i.MASTER_RECORD_ID = #{masterRecordId}
+                        OR i.RESULT_MASTER_RECORD_ID = #{masterRecordId}
+                    )
+                    AND i.VALID_FLAG = '1'
+                    AND i.DEL_FLAG = '0'
+            )
+    </sql>
+
+    <!-- 申请编号由工作流登记，先在相同的记录范围内取得查询流程所需的申请 ID 和类型。 -->
+    <select id="selectRecordProcessCandidates" resultMap="ApprovalHeaderResult">
+        SELECT r.ID, r.CHANGE_TYPE <include refid="RecordApprovalFromWhere"/>
+    </select>
 
     <!-- 指定主数据记录关联的直接维护申请分页。 -->
     <select id="selectRecordApprovalPage" resultMap="ApprovalHeaderResult">
-        SELECT <include refid="ApprovalHeaderColumns"/>
-        FROM MASTER_CHANGE_REQUEST r
-        WHERE r.MODEL_ID = #{modelId} AND r.CHANGE_SOURCE = 'MANUAL'
-          AND r.SUBMIT_TIME IS NOT NULL AND r.VALID_FLAG = '1' AND r.DEL_FLAG = '0'
-          AND EXISTS (SELECT 1 FROM MASTER_CHANGE_REQUEST_ITEM i
-              WHERE i.REQUEST_ID = r.ID
-                AND (i.MASTER_RECORD_ID = #{masterRecordId}
-                    OR i.RESULT_MASTER_RECORD_ID = #{masterRecordId})
-                AND i.VALID_FLAG = '1' AND i.DEL_FLAG = '0')
+        SELECT <include refid="ApprovalHeaderColumns"/> <include refid="RecordApprovalFromWhere"/> <include refid="ProcessRequestFilter"/>
         <choose>
             <when test="req != null and req.orderByColumn == 'id'">
-                ORDER BY r.ID <choose><when test="req.isAsc == 'asc'">ASC</when><otherwise>DESC</otherwise></choose>
+        ORDER BY r.ID
+                <choose>
+                    <when test="req.isAsc == 'asc'">
+                        ASC
+                    </when>
+                    <otherwise>
+                        DESC
+                    </otherwise>
+                </choose>
             </when>
-            <otherwise>ORDER BY r.SUBMIT_TIME DESC, r.ID DESC</otherwise>
+            <when test="req != null and req.orderByColumn == 'finishTime'">
+        ORDER BY CASE WHEN r.FINISH_TIME IS NULL THEN 1 ELSE 0 END,
+                <choose>
+                    <when test="req.isAsc == 'asc'">
+                        r.FINISH_TIME ASC,
+                        r.ID ASC
+                    </when>
+                    <otherwise>
+                        r.FINISH_TIME DESC,
+                        r.ID DESC
+                    </otherwise>
+                </choose>
+            </when>
+        <!-- 默认最新提交的记录编号为 1，编号降序时同时反转时间和并列记录的顺序。 -->
+            <when test="req != null and ((req.orderByColumn == 'submitTime' and req.isAsc == 'asc')
+                    or (req.orderByColumn == 'index' and req.isAsc == 'desc'))">
+        ORDER BY r.SUBMIT_TIME ASC,
+                r.ID ASC
+            </when>
+            <otherwise>
+        ORDER BY r.SUBMIT_TIME DESC,
+                r.ID DESC
+            </otherwise>
         </choose>
     </select>
 
     <!-- 指定主数据记录关联的一张直接维护申请头信息。 -->
-    <select id="selectRecordApprovalDetail" resultMap="ApprovalHeaderResult">
-        SELECT <include refid="ApprovalHeaderColumns"/>
+    <select id="selectRecordApprovalDetail" resultMap="MyRequestDetailResult">
+        SELECT <include refid="ApprovalHeaderColumns"/>, r.MODEL_ID, r.MODEL_VERSION_ID, r.CHANGE_SOURCE
         FROM MASTER_CHANGE_REQUEST r
-        WHERE r.ID = #{requestId} AND r.MODEL_ID = #{modelId} AND r.CHANGE_SOURCE = 'MANUAL'
-          AND r.SUBMIT_TIME IS NOT NULL AND r.VALID_FLAG = '1' AND r.DEL_FLAG = '0'
-          AND EXISTS (SELECT 1 FROM MASTER_CHANGE_REQUEST_ITEM i
-              WHERE i.REQUEST_ID = r.ID
-                AND (i.MASTER_RECORD_ID = #{masterRecordId}
-                    OR i.RESULT_MASTER_RECORD_ID = #{masterRecordId})
-                AND i.VALID_FLAG = '1' AND i.DEL_FLAG = '0')
+        WHERE r.ID = #{requestId}
+            AND r.MODEL_ID = #{modelId}
+            AND r.CHANGE_SOURCE = 'MANUAL'
+            AND r.SUBMIT_TIME IS NOT NULL
+            AND r.VALID_FLAG = '1'
+            AND r.DEL_FLAG = '0'
+            AND EXISTS (
+                SELECT 1
+                FROM MASTER_CHANGE_REQUEST_ITEM i
+                WHERE i.REQUEST_ID = r.ID
+                    AND (
+                        i.MASTER_RECORD_ID = #{masterRecordId}
+                        OR i.RESULT_MASTER_RECORD_ID = #{masterRecordId}
+                    )
+                    AND i.VALID_FLAG = '1'
+                    AND i.DEL_FLAG = '0'
+            )
     </select>
 
     <!-- 模型维护审批分页；排序列及方向通过固定分支选择。 -->
     <select id="selectApprovalPage" resultMap="ApprovalHeaderResult">
         SELECT <include refid="ApprovalHeaderColumns"/>
         FROM MASTER_CHANGE_REQUEST r
-        WHERE r.MODEL_ID = #{query.modelId} AND r.CHANGE_SOURCE = 'MANUAL'
-          AND r.SUBMIT_TIME IS NOT NULL AND r.VALID_FLAG = '1' AND r.DEL_FLAG = '0'
+        WHERE r.MODEL_ID = #{query.modelId}
+            AND r.CHANGE_SOURCE = 'MANUAL'
+            AND r.SUBMIT_TIME IS NOT NULL
+            AND r.VALID_FLAG = '1'
+            AND r.DEL_FLAG = '0'
         <if test="query.changeType != null and query.changeType != ''">
             AND r.CHANGE_TYPE = #{query.changeType}
         </if>
@@ -168,49 +262,100 @@
             AND LOWER(r.REQUEST_NAME) LIKE #{query.requestNameLike} ESCAPE '!'
         </if>
         <if test="query.masterDataId != null">
-            AND EXISTS (SELECT 1 FROM MASTER_CHANGE_REQUEST_ITEM ki
-                WHERE ki.REQUEST_ID = r.ID AND ki.VALID_FLAG = '1' AND ki.DEL_FLAG = '0'
-                  AND (ki.MASTER_RECORD_ID = #{query.masterDataId}
-                    OR ki.RESULT_MASTER_RECORD_ID = #{query.masterDataId}))
+            AND EXISTS (
+                SELECT 1
+                FROM MASTER_CHANGE_REQUEST_ITEM ki
+                WHERE ki.REQUEST_ID = r.ID
+                    AND ki.VALID_FLAG = '1'
+                    AND ki.DEL_FLAG = '0'
+                    AND (
+                        ki.MASTER_RECORD_ID = #{query.masterDataId}
+                        OR ki.RESULT_MASTER_RECORD_ID = #{query.masterDataId}
+                    )
+            )
         </if>
-        <if test="query.categoryRecordIdBatches != null and !query.categoryRecordIdBatches.isEmpty()">
-            AND EXISTS (SELECT 1 FROM MASTER_CHANGE_REQUEST_ITEM ci
-                WHERE ci.REQUEST_ID = r.ID AND ci.VALID_FLAG = '1' AND ci.DEL_FLAG = '0' AND (
-                <foreach collection="query.categoryRecordIdBatches" item="batch" separator=" OR ">
-                    (ci.MASTER_RECORD_ID IN
-                    <foreach collection="batch" item="recordId" open="(" separator="," close=")">#{recordId}</foreach>
-                    OR ci.RESULT_MASTER_RECORD_ID IN
-                    <foreach collection="batch" item="recordId" open="(" separator="," close=")">#{recordId}</foreach>)
-                </foreach>
-            ))
+        <if test="query.recordIdBatches != null and !query.recordIdBatches.isEmpty()">
+            AND EXISTS (
+                SELECT 1
+                FROM MASTER_CHANGE_REQUEST_ITEM ri
+                WHERE ri.REQUEST_ID = r.ID
+                    AND ri.VALID_FLAG = '1'
+                    AND ri.DEL_FLAG = '0'
+                    AND (
+                        <foreach collection="query.recordIdBatches" item="batch" separator=" OR ">
+                        (
+                            ri.MASTER_RECORD_ID IN
+                            <foreach collection="batch" item="recordId" open="(" separator="," close=")">
+                            #{recordId}
+                            </foreach>
+                            OR ri.RESULT_MASTER_RECORD_ID IN
+                                <foreach collection="batch" item="recordId" open="(" separator="," close=")">
+                            #{recordId}
+                                </foreach>
+                        )
+                        </foreach>
+                    )
+            )
         </if>
         <choose>
             <when test="req != null and req.orderByColumn == 'id'">
-                ORDER BY r.ID <choose><when test="req.isAsc == 'asc'">ASC</when><otherwise>DESC</otherwise></choose>
+        ORDER BY r.ID
+                <choose>
+                    <when test="req.isAsc == 'asc'">
+                        ASC
+                    </when>
+                    <otherwise>
+                        DESC
+                    </otherwise>
+                </choose>
             </when>
             <when test="req != null and req.orderByColumn == 'submit_time'">
-                ORDER BY r.SUBMIT_TIME <choose><when test="req.isAsc == 'asc'">ASC</when><otherwise>DESC</otherwise></choose>,
-                         r.ID <choose><when test="req.isAsc == 'asc'">ASC</when><otherwise>DESC</otherwise></choose>
+        ORDER BY r.SUBMIT_TIME
+                <choose>
+                    <when test="req.isAsc == 'asc'">
+                        ASC
+                    </when>
+                    <otherwise>
+                        DESC
+                    </otherwise>
+                </choose>
+                , r.ID
+                <choose>
+                    <when test="req.isAsc == 'asc'">
+                        ASC
+                    </when>
+                    <otherwise>
+                        DESC
+                    </otherwise>
+                </choose>
             </when>
-            <otherwise>ORDER BY r.ID DESC</otherwise>
+            <otherwise>
+        ORDER BY r.ID DESC
+            </otherwise>
         </choose>
     </select>
 
     <!-- 模型下的一张有效直接维护申请。 -->
     <select id="selectApprovalDetail" resultMap="ApprovalHeaderResult">
-        SELECT <include refid="ApprovalHeaderColumns"/>
+        SELECT <include refid="ApprovalHeaderColumns"/>, r.CHANGE_SOURCE
         FROM MASTER_CHANGE_REQUEST r
-        WHERE r.ID = #{requestId} AND r.MODEL_ID = #{modelId}
-          AND r.CHANGE_SOURCE = 'MANUAL' AND r.SUBMIT_TIME IS NOT NULL
-          AND r.VALID_FLAG = '1' AND r.DEL_FLAG = '0'
+        WHERE r.ID = #{requestId}
+            AND r.MODEL_ID = #{modelId}
+            AND r.CHANGE_SOURCE = 'MANUAL'
+            AND r.SUBMIT_TIME IS NOT NULL
+            AND r.VALID_FLAG = '1'
+            AND r.DEL_FLAG = '0'
     </select>
 
     <!-- 审批页签状态汇总。 -->
     <select id="selectApprovalStatusCounts" resultMap="ApprovalStatusCountResult">
         SELECT STATUS, COUNT(1) AS ROW_COUNT
         FROM MASTER_CHANGE_REQUEST
-        WHERE MODEL_ID = #{modelId} AND CHANGE_SOURCE = 'MANUAL' AND SUBMIT_TIME IS NOT NULL
-          AND VALID_FLAG = '1' AND DEL_FLAG = '0'
+        WHERE MODEL_ID = #{modelId}
+            AND CHANGE_SOURCE = 'MANUAL'
+            AND SUBMIT_TIME IS NOT NULL
+            AND VALID_FLAG = '1'
+            AND DEL_FLAG = '0'
         GROUP BY STATUS
     </select>
 
@@ -240,7 +385,6 @@
     </resultMap>
 
 
-
     <resultMap id="MyRequestDetailResult"
                type="tech.qiantong.qdata.mdm.master.dal.dto.change.MasterChangeRequestApprovalDTO">
         <id property="id" column="ID"/>
@@ -266,12 +410,13 @@
         <result property="executeMessage" column="EXECUTE_MESSAGE"/>
     </resultMap>
 
+    <!-- 本人申请的分页和状态统计共用此范围，申请人下拉条件不能扩大当前登录人的可见范围。 -->
     <sql id="MyRequestBaseWhere">
         WHERE r.APPLICANT_ID = #{query.applicantId}
-          AND r.CHANGE_SOURCE IN ('MANUAL', 'MERGE')
-          AND r.SUBMIT_TIME IS NOT NULL
-          AND r.VALID_FLAG = '1'
-          AND r.DEL_FLAG = '0'
+            AND r.CHANGE_SOURCE IN ('MANUAL', 'MERGE')
+            AND (r.SUBMIT_TIME IS NOT NULL OR r.STATUS = '5')
+            AND r.VALID_FLAG = '1'
+            AND r.DEL_FLAG = '0'
         <if test="query.selectedApplicantId != null">
             AND r.APPLICANT_ID = #{query.selectedApplicantId}
         </if>
@@ -283,23 +428,32 @@
                 AND r.CHANGE_TYPE = #{query.changeType}
             </when>
         </choose>
-        <if test="query.requestNoLike != null">
-            AND LOWER(r.REQUEST_NO) LIKE #{query.requestNoLike} ESCAPE '!'
-        </if>
+        <bind name="processRequestIdGroups" value="query.processRequestIdGroups"/>
+            <include refid="ProcessRequestFilter"/>
         <if test="query.targetNameLike != null">
             AND LOWER(r.REQUEST_NAME) LIKE #{query.targetNameLike} ESCAPE '!'
         </if>
         <if test="query.applicantNameLike != null">
-            AND EXISTS (SELECT 1 FROM system_user u
+            AND EXISTS (
+                SELECT 1
+                FROM system_user u
                 WHERE u.user_id = r.APPLICANT_ID
-                  AND LOWER(u.nick_name) LIKE #{query.applicantNameLike} ESCAPE '!')
+                    AND LOWER(u.nick_name) LIKE #{query.applicantNameLike} ESCAPE '!'
+            )
         </if>
         <if test="query.projectId != null or (query.layerIds != null and !query.layerIds.isEmpty())">
-            AND EXISTS (SELECT 1 FROM MODEL_BASE m WHERE m.ID = r.MODEL_ID
-                <if test="query.projectId != null">AND m.PROJECT_ID = #{query.projectId}</if>
+            AND EXISTS (
+                SELECT 1
+                FROM MODEL_BASE m
+                WHERE m.ID = r.MODEL_ID
+                <if test="query.projectId != null">
+                    AND m.PROJECT_ID = #{query.projectId}
+                </if>
                 <if test="query.layerIds != null and !query.layerIds.isEmpty()">
                     AND m.LAYER_ID IN
-                    <foreach collection="query.layerIds" item="layerId" open="(" separator="," close=")">#{layerId}</foreach>
+                    <foreach collection="query.layerIds" item="layerId" open="(" separator="," close=")">
+                        #{layerId}
+                    </foreach>
                 </if>
             )
         </if>
@@ -310,70 +464,72 @@
             AND r.STATUS = #{query.approvalStatus}
         </if>
         <if test="query.keywordLike != null and query.keywordLike != ''">
-            AND (LOWER(r.REQUEST_NO) LIKE #{query.keywordLike} ESCAPE '!'
-              OR LOWER(r.REQUEST_NAME) LIKE #{query.keywordLike} ESCAPE '!'
-              <foreach collection="query.keywordModelIdGroups" item="modelIds">
-                  OR r.MODEL_ID IN
-                  <foreach collection="modelIds" item="modelId" open="(" separator="," close=")">
-                      #{modelId}
-                  </foreach>
-              </foreach>
+            AND (
+                LOWER(r.REQUEST_NO) LIKE #{query.keywordLike} ESCAPE '!'
+                OR LOWER(r.REQUEST_NAME) LIKE #{query.keywordLike} ESCAPE '!'
+                <foreach collection="query.keywordModelIdGroups" item="modelIds">
+                OR r.MODEL_ID IN
+                    <foreach collection="modelIds" item="modelId" open="(" separator="," close=")">
+                #{modelId}
+                    </foreach>
+                </foreach>
             )
         </if>
     </sql>
 
+    <!-- 仅已提交的手工申请参与流程编号匹配，草稿没有流程登记。 -->
+    <select id="selectMyProcessCandidates" resultMap="ApprovalHeaderResult">
+        SELECT r.ID, r.CHANGE_TYPE
+        FROM MASTER_CHANGE_REQUEST r <include refid="MyRequestBaseWhere"/> AND r.CHANGE_SOURCE = 'MANUAL'
+            AND r.SUBMIT_TIME IS NOT NULL
+    </select>
+
     <select id="selectMyRequestStatusCounts" resultMap="MyRequestStatusCountResult">
-        SELECT r.STATUS,
-               COUNT(1) AS ROW_COUNT
-        FROM MASTER_CHANGE_REQUEST r
-        <include refid="MyRequestBaseWhere"/>
+        SELECT r.STATUS, COUNT(1) AS ROW_COUNT
+        FROM MASTER_CHANGE_REQUEST r <include refid="MyRequestBaseWhere"/>
         GROUP BY r.STATUS
     </select>
 
     <select id="selectMyRequestPage" resultMap="MyRequestRowResult">
-        SELECT r.ID,
-               r.REQUEST_NO,
-               r.REQUEST_NAME,
-               r.APPLY_REASON,
-               r.MODEL_ID,
-               r.INSTANCE_ID,
-               r.EXECUTION_ID,
-               r.CHANGE_TYPE,
-               r.STATUS,
-               r.EXECUTE_STATUS,
-               r.SUBMIT_TIME,
-               r.FINISH_TIME,
-               r.EXECUTE_MESSAGE,
-               r.FLOW_INSTANCE_ID,
-               r.ITEM_COUNT
-        FROM MASTER_CHANGE_REQUEST r
-        <include refid="MyRequestBaseWhere"/>
+        SELECT r.ID, r.REQUEST_NO, r.REQUEST_NAME, r.APPLY_REASON, r.MODEL_ID, r.INSTANCE_ID,
+            r.EXECUTION_ID, r.CHANGE_TYPE, r.STATUS, r.EXECUTE_STATUS, r.SUBMIT_TIME, r.FINISH_TIME,
+            r.EXECUTE_MESSAGE, r.FLOW_INSTANCE_ID, r.ITEM_COUNT
+        FROM MASTER_CHANGE_REQUEST r <include refid="MyRequestBaseWhere"/>
         <choose>
             <when test="query.statusGroup == 'PROCESSING'">
                 AND r.STATUS = '0'
             </when>
             <when test="query.statusGroup == 'ENDED'">
-                AND r.STATUS &lt;&gt; '0'
+                AND r.STATUS NOT IN ('0', '5')
             </when>
         </choose>
         <choose>
             <when test="req != null and req.orderByColumn == 'id'">
-                ORDER BY r.ID
+        ORDER BY r.ID
                 <choose>
-                    <when test="req.isAsc == 'asc'">ASC</when>
-                    <otherwise>DESC</otherwise>
+                    <when test="req.isAsc == 'asc'">
+                        ASC
+                    </when>
+                    <otherwise>
+                        DESC
+                    </otherwise>
                 </choose>
             </when>
             <when test="req != null and req.orderByColumn == 'submit_time'">
-                ORDER BY r.SUBMIT_TIME
+        ORDER BY r.SUBMIT_TIME
                 <choose>
-                    <when test="req.isAsc == 'asc'">ASC</when>
-                    <otherwise>DESC</otherwise>
+                    <when test="req.isAsc == 'asc'">
+                        ASC
+                    </when>
+                    <otherwise>
+                        DESC
+                    </otherwise>
                 </choose>
                 , r.ID DESC
             </when>
             <otherwise>
-                ORDER BY r.SUBMIT_TIME DESC, r.ID DESC
+        ORDER BY r.SUBMIT_TIME DESC,
+                r.ID DESC
             </otherwise>
         </choose>
     </select>
@@ -383,42 +539,25 @@
         SELECT DISTINCT r.MODEL_ID
         FROM MASTER_CHANGE_REQUEST r
         WHERE r.APPLICANT_ID = #{applicantId}
-          AND r.CHANGE_SOURCE IN ('MANUAL', 'MERGE')
-          AND r.SUBMIT_TIME IS NOT NULL
-          AND r.VALID_FLAG = '1'
-          AND r.DEL_FLAG = '0'
+            AND r.CHANGE_SOURCE IN ('MANUAL', 'MERGE')
+            AND (r.SUBMIT_TIME IS NOT NULL OR r.STATUS = '5')
+            AND r.VALID_FLAG = '1'
+            AND r.DEL_FLAG = '0'
         ORDER BY r.MODEL_ID
     </select>
 
     <select id="selectMyRequestDetail" resultMap="MyRequestDetailResult">
-        SELECT ID,
-               REQUEST_NO,
-               REQUEST_NAME,
-               MODEL_ID,
-               MODEL_VERSION_ID,
-               CHANGE_SOURCE,
-               CHANGE_TYPE,
-               INSTANCE_ID,
-               EXECUTION_ID,
-               STATUS,
-               EXECUTE_STATUS,
-               APPLICANT_ID,
-               APPLY_REASON,
-               FLOW_INSTANCE_ID,
-               ITEM_COUNT,
-               SUCCESS_ITEM_COUNT,
-               FAIL_ITEM_COUNT,
-               SUBMIT_TIME,
-               FINISH_TIME,
-               TERMINATE_REASON,
-               EXECUTE_MESSAGE
+        SELECT ID, REQUEST_NO, REQUEST_NAME, MODEL_ID, MODEL_VERSION_ID, CHANGE_SOURCE, CHANGE_TYPE,
+            INSTANCE_ID, EXECUTION_ID, STATUS, EXECUTE_STATUS, APPLICANT_ID, APPLY_REASON,
+            FLOW_INSTANCE_ID, ITEM_COUNT, SUCCESS_ITEM_COUNT, FAIL_ITEM_COUNT, SUBMIT_TIME,
+            FINISH_TIME, TERMINATE_REASON, EXECUTE_MESSAGE
         FROM MASTER_CHANGE_REQUEST
         WHERE ID = #{requestId}
-          AND APPLICANT_ID = #{applicantId}
-          AND CHANGE_SOURCE IN ('MANUAL', 'MERGE')
-          AND SUBMIT_TIME IS NOT NULL
-          AND VALID_FLAG = '1'
-          AND DEL_FLAG = '0'
+            AND APPLICANT_ID = #{applicantId}
+            AND CHANGE_SOURCE IN ('MANUAL', 'MERGE')
+            AND (SUBMIT_TIME IS NOT NULL OR STATUS = '5')
+            AND VALID_FLAG = '1'
+            AND DEL_FLAG = '0'
     </select>
 
 </mapper>

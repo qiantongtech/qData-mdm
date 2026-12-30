@@ -54,10 +54,6 @@ import tech.qiantong.qdata.mdm.common.core.page.PageParam;
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
 import tech.qiantong.qdata.mdm.common.utils.SecurityUtils;
-import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.QualityIssueTaskIssueItemRespVO;
-import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.QualityIssueTaskPageReqVO;
-import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.QualityIssueTaskSaveReqVO;
-import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.QualityIssueTaskStatusCountRespVO;
 import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTaskInfo.vo.QualityIssueTaskInfoSaveReqVO;
 import tech.qiantong.qdata.mdm.quality.dal.dataobject.qualityIssue.QualityIssueDO;
 import tech.qiantong.qdata.mdm.quality.dal.dataobject.qualityIssueInfo.QualityIssueInfoDO;
@@ -78,15 +74,25 @@ import tech.qiantong.qdata.mdm.model.service.base.service.ModelPublishedApi;
 import tech.qiantong.qdata.mdm.rule.api.ruleQuality.dto.RuleQualityRespDTO;
 import tech.qiantong.qdata.mdm.rule.api.service.rule.RuleModelApi;
 import tech.qiantong.qdata.mdm.system.service.ISysUserService;
-import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.INFO_STATUS_COMPLETED;
-import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.INFO_STATUS_PENDING;
-import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.INFO_STATUS_PROCESSING;
-import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.NOTE_MAX_LENGTH;
-import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.TASK_STATUS_CANCELLED;
-import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.TASK_STATUS_COMPLETED;
-import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.TASK_STATUS_IN_APPROVAL;
-import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.TASK_STATUS_PENDING_APPROVAL;
-import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.TASK_STATUS_RECTIFYING;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.security.access.AccessDeniedException;
+import tech.qiantong.qdata.mdm.common.utils.object.BeanUtils;
+import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalApi;
+import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalStatusEnum;
+import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalRespDTO;
+import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalSubmitReqDTO;
+import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.*;
+import tech.qiantong.qdata.mdm.quality.dal.dataobject.qualityIssueTask.QualityIssueTaskApprovalDO;
+import tech.qiantong.qdata.mdm.quality.dal.mapper.qualityIssueTask.QualityIssueTaskApprovalMapper;
+import tech.qiantong.qdata.mdm.security.web.service.PermissionService;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import static tech.qiantong.qdata.mdm.quality.enums.task.QualityIssueTaskConstants.*;
 
 /**
  * 整改任务业务处理。一条主任务关联本次下发的全部问题项明细。
@@ -99,6 +105,16 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
     private static final int DISPLAY_BATCH_SIZE = 500;
     private static final int RULE_MODEL_BATCH_SIZE = 500;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+
+    @Resource
+    private PermissionService permissionService;
+
+    @Resource
+    private ApprovalApi approvalApi;
+
+    @Resource
+    private QualityIssueTaskApprovalMapper approvalMapper;
 
     @Resource
     private QualityIssueTaskMapper qualityIssueTaskMapper;
@@ -149,6 +165,7 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
             long total = ((Number) count.get("total")).longValue();
             result.setAllCount(result.getAllCount() + total);
             switch (String.valueOf(count.get("status"))) {
+                case TASK_STATUS_REJECTED: result.setRejectedCount(total); break;
                 case TASK_STATUS_PENDING_APPROVAL: result.setPendingCount(total); break;
                 case TASK_STATUS_IN_APPROVAL: result.setProcessingCount(total); break;
                 case TASK_STATUS_COMPLETED: result.setCompletedCount(total); break;
@@ -195,11 +212,11 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
     }
 
     /** 复用同一模型发布结构和同一份规则结果补充详情。 */
-    private void fillIssueMetadata(QualityIssueTaskDO task, List<QualityIssueTaskIssueItemRespVO> items) {
+    private String fillIssueMetadata(QualityIssueTaskDO task, List<QualityIssueTaskIssueItemRespVO> items) {
         Long modelId = task.getModelId();
         if (items.isEmpty()) {
             fillModelName(task, findPublishedModel(modelId));
-            return;
+            return null;
         }
         ModelPublishedStructureRespDTO structure = findPublishedStructure(modelId);
         Map<Long, RuleQualityRespDTO> rules = loadRules(Collections.singletonList(modelId));
@@ -217,8 +234,9 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
         }
         if (structure != null) {
             fillModelName(task, structure.getModel());
-            fillMasterInfo(modelId, items, structure.getFields());
+            return fillMasterInfo(modelId, items, structure.getFields());
         }
+        return null;
     }
 
     /** 模型未发布或已不可用时，保留历史问题，仅缺少模型展示信息。 */
@@ -322,14 +340,31 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
     }
 
     /** 为整改任务的问题项解析主数据记录编码与名称。 */
-    private void fillMasterInfo(Long modelId, List<QualityIssueTaskIssueItemRespVO> issueItems,
-                                List<ModelPublishedColumnRespDTO> columns) {
-        String[] fieldCodes = resolveMasterFieldCodes(columns);
-        String codeField = fieldCodes[0];
-        String nameField = fieldCodes[1];
+    private String fillMasterInfo(Long modelId, List<QualityIssueTaskIssueItemRespVO> issueItems,
+                                  List<ModelPublishedColumnRespDTO> columns) {
+        List<ModelPublishedColumnRespDTO> activeFields = columns.stream()
+                .filter(Objects::nonNull)
+                .filter(column -> !Boolean.TRUE.equals(column.getDelFlag())
+                        && !Boolean.TRUE.equals(column.getPrimaryKeyFlag()))
+                .filter(column -> column.getCode() != null && !column.getCode().trim().isEmpty())
+                .collect(Collectors.toList());
+        List<ModelPublishedColumnRespDTO> names = activeFields.stream()
+                .filter(column -> Boolean.TRUE.equals(column.getNameFlag()))
+                .collect(Collectors.toList());
+        String nameField = names.size() == 1 ? names.get(0).getCode() : null;
+        List<String> automaticCodeFields = activeFields.stream()
+                .filter(column -> column.getColumnCategory() == null
+                        || "BUSINESS".equalsIgnoreCase(column.getColumnCategory()))
+                .filter(column -> "AUTOMATIC".equalsIgnoreCase(column.getEncodingMode())
+                        && column.getEncodingVersionId() != null)
+                .map(ModelPublishedColumnRespDTO::getCode)
+                .collect(Collectors.toList());
+        // 多个自动编码字段时不展示编码。
+        String codeField = automaticCodeFields.size() == 1 ? automaticCodeFields.get(0) : null;
         if (codeField == null && nameField == null) {
-            return;
+            return null;
         }
+        // 一条主数据可对应多个问题项，按记录去重查询后仍逐条回填，不能合并问题明细。
         List<Long> recordIds = issueItems.stream().map(QualityIssueTaskIssueItemRespVO::getMasterRecordId)
                 .filter(Objects::nonNull).distinct().collect(Collectors.toList());
         Map<Long, Map<String, String>> recordValues = loadSnapshotFieldValues(
@@ -341,33 +376,8 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
                 item.setMasterName(nameField == null ? null : values.get(nameField));
             }
         }
+        return nameField == null ? null : names.get(0).getName();
     }
-
-    /** 获取主数据名称和自动编码的字段编码。 */
-    private String[] resolveMasterFieldCodes(List<ModelPublishedColumnRespDTO> columns) {
-        List<ModelPublishedColumnRespDTO> activeFields = columns.stream()
-                .filter(Objects::nonNull)
-                .filter(column -> !Boolean.TRUE.equals(column.getDelFlag())
-                        && !Boolean.TRUE.equals(column.getPrimaryKeyFlag()))
-                .filter(column -> column.getCode() != null && !column.getCode().trim().isEmpty())
-                .collect(Collectors.toList());
-        List<String> names = activeFields.stream()
-                .filter(column -> Boolean.TRUE.equals(column.getNameFlag()))
-                .map(ModelPublishedColumnRespDTO::getCode)
-                .collect(Collectors.toList());
-        String nameField = names.size() == 1 ? names.get(0) : null;
-        List<String> automaticCodeFields = activeFields.stream()
-                .filter(column -> column.getColumnCategory() == null
-                        || "BUSINESS".equalsIgnoreCase(column.getColumnCategory()))
-                .filter(column -> "AUTOMATIC".equalsIgnoreCase(column.getEncodingMode())
-                        && column.getEncodingVersionId() != null)
-                .map(ModelPublishedColumnRespDTO::getCode)
-                .collect(Collectors.toList());
-        // 多个自动编码字段时不展示编码。
-        String codeField = automaticCodeFields.size() == 1 ? automaticCodeFields.get(0) : null;
-        return new String[]{codeField, nameField};
-    }
-
     /** 每次调用只查询同一主数据记录的快照一次。 */
     private Map<Long, Map<String, String>> loadSnapshotFieldValues(Long modelId, Collection<Long> recordIds,
                                                                     Collection<String> fieldCodes) {
@@ -653,6 +663,9 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
         if (TASK_STATUS_COMPLETED.equals(task.getStatus()) || TASK_STATUS_CANCELLED.equals(task.getStatus())) {
             throw new ServiceException("整改任务已经结束", HttpStatus.WARN);
         }
+        if (TASK_STATUS_IN_APPROVAL.equals(task.getStatus())) {
+            throw new ServiceException("请先撤回整改审批再修改结果", HttpStatus.WARN);
+        }
         if (!Objects.equals(task.getAssigneeId(), SecurityUtils.getUserId())) {
             throw new ServiceException("仅负责人可以处理本人任务", HttpStatus.WARN);
         }
@@ -684,10 +697,10 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
                 throw new ServiceException("整改任务状态已变化，请刷新后重试", HttpStatus.WARN);
             }
         }
-        // 已整改回退为整改中时，将待审批/审批中的任务回退为处理中。
+        // 已整改回退为整改中时，将待审批或已驳回的任务回退为处理中。
         if (INFO_STATUS_PROCESSING.equals(targetStatus) && INFO_STATUS_COMPLETED.equals(currentStatus)
                 && (TASK_STATUS_PENDING_APPROVAL.equals(task.getStatus())
-                || TASK_STATUS_IN_APPROVAL.equals(task.getStatus()))) {
+                || TASK_STATUS_REJECTED.equals(task.getStatus()))) {
             if (qualityIssueTaskMapper.revertToRectifying(task.getId(), request.getUpdatorId(),
                     request.getUpdateBy(), now) != 1) {
                 throw new ServiceException("整改任务状态已变化，请刷新后重试", HttpStatus.WARN);
@@ -712,29 +725,413 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
     }
 
     @Override
-    public int updateApprovalStatus(Long id, boolean submit, Long updaterId, String updateBy) {
+    public void finishApproval(ApprovalRespDTO approval) {
+        if (approval.getStatus() == null || !approval.getStatus().isFinished()
+                || approval.getProcessInstanceId() == null) {
+            return;
+        }
+        // 任务锁和流程实例校验避免重复回调或旧流程回调覆盖当前状态。
+        QualityIssueTaskDO task = qualityIssueTaskMapper.lockTask(Long.valueOf(approval.getBizId()));
+        if (task == null || !TASK_STATUS_IN_APPROVAL.equals(task.getStatus())
+                || !Objects.equals(task.getProcessInstanceId(), approval.getProcessInstanceId())) {
+            return;
+        }
+        String target;
+        String action;
+        String description;
+        String opinion = null;
+        switch (approval.getStatus()) {
+            case APPROVED:
+                target = TASK_STATUS_COMPLETED;
+                action = "APPROVE";
+                description = "整改审批通过";
+                opinion = approvalApi.getLatestApprovalComment(approval.getProcessInstanceId(), approval.getStatus());
+                break;
+            case REJECTED:
+                target = TASK_STATUS_REJECTED;
+                action = "REJECT";
+                description = "整改审批驳回";
+                opinion = approvalApi.getRejectionReason(approval.getProcessInstanceId());
+                break;
+            case CANCELLED:
+                target = TASK_STATUS_PENDING_APPROVAL;
+                action = "WITHDRAW_APPROVAL";
+                description = "撤回整改审批";
+                break;
+            default:
+                return;
+        }
+        // 回调在线程池中执行，保留最近一次业务操作人，避免把申请人记为审批人。
+        Long actor = task.getUpdatorId();
+        String name = task.getUpdateBy();
+        List<QualityIssueTaskInfoDO> active = activeTaskItems(task.getId());
+        updateApprovalInstance(task, target, null, actor, name);
+        finishApprovalRecord(task, approval.getStatus(), opinion, approval.getEndTime(), actor, name);
+        for (QualityIssueTaskInfoDO item : active) {
+            appendOperationLog(task, item, action, description, null, null);
+        }
+    }
+
+    private QualityIssueTaskDO lockTask(Long id) {
         QualityIssueTaskDO task = qualityIssueTaskMapper.lockTask(id);
         if (task == null || Boolean.FALSE.equals(task.getValidFlag())) {
-            throw new ServiceException("整改任务不存在或已失效", HttpStatus.WARN);
+            throw new ServiceException("整改任务不存在或已失效");
         }
-        String expectedStatus = submit ? TASK_STATUS_PENDING_APPROVAL : TASK_STATUS_IN_APPROVAL;
-        String targetStatus = submit ? TASK_STATUS_IN_APPROVAL : TASK_STATUS_PENDING_APPROVAL;
-        if (!expectedStatus.equals(task.getStatus())) {
+        return task;
+    }
+
+    private List<QualityIssueTaskInfoDO> activeTaskItems(Long taskId) {
+        return qualityIssueTaskInfoService.listByTaskId(taskId).stream()
+                .filter(info -> !Boolean.FALSE.equals(info.getValidFlag()))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public int updateApprovalStatus(Long id, boolean submit, Long updaterId, String updateBy) {
+        QualityIssueTaskDO task = lockTask(id);
+        if (!SecurityUtils.isAdmin(updaterId) && !Objects.equals(task.getAssigneeId(), updaterId)) {
+            throw new ServiceException("仅整改负责人可以提交或撤回审批");
+        }
+        boolean allowed = submit
+                ? Arrays.asList(TASK_STATUS_PENDING_APPROVAL, TASK_STATUS_REJECTED).contains(task.getStatus())
+                : TASK_STATUS_IN_APPROVAL.equals(task.getStatus());
+        if (!allowed) {
             throw new ServiceException("整改任务状态已变化，请刷新后重试", HttpStatus.WARN);
+        }
+        List<QualityIssueTaskInfoDO> active = activeTaskItems(id);
+        if (submit && (active.isEmpty() || active.stream().anyMatch(item -> !INFO_STATUS_COMPLETED.equals(item.getStatus())))) {
+            throw new ServiceException("所有有效明细完成整改后才能提交审批", HttpStatus.WARN);
         }
         if (submit) {
-            List<QualityIssueTaskInfoDO> items = qualityIssueTaskInfoService.listByTaskId(id);
-            if (items.isEmpty() || items.stream().anyMatch(item -> !INFO_STATUS_COMPLETED.equals(item.getStatus()))) {
-                throw new ServiceException("所有问题项完成整改后才能提交审批", HttpStatus.WARN);
-            }
+            submitApproval(task, active, updaterId, updateBy);
+        } else {
+            cancelApproval(task, "撤回整改审批", updaterId, updateBy);
+            updateApprovalInstance(task, TASK_STATUS_PENDING_APPROVAL, null, updaterId, updateBy);
         }
-        int rows = qualityIssueTaskMapper.updateApprovalStatus(id, expectedStatus, targetStatus,
-                updaterId, updateBy, new Date());
-        if (rows != 1) {
-            throw new ServiceException("整改任务状态已变化，请刷新后重试", HttpStatus.WARN);
+        for (QualityIssueTaskInfoDO item : active) {
+            appendOperationLog(task, item, submit ? "SUBMIT_APPROVAL" : "WITHDRAW_APPROVAL",
+                    submit ? "提交整改审批" : "撤回整改审批", updaterId, updateBy);
         }
-        return rows;
+        return 1;
     }
+
+    /**
+     * 发起整改审批，并保存本次提交的快照和审批单号。
+     */
+    private void submitApproval(QualityIssueTaskDO task, List<QualityIssueTaskInfoDO> active, Long actor, String name) {
+        String content = serializeApprovalSnapshot(task, active);
+        Map<String, Object> formData = new HashMap<>();
+        formData.put("taskNo", task.getTaskNo());
+        formData.put("taskName", task.getTaskName());
+        ApprovalRespDTO approval = approvalApi.submit(ApprovalSubmitReqDTO.builder()
+                .bizType(APPROVAL_BIZ_TYPE).bizId(task.getId().toString())
+                .starterUserId(actor).starterName(name).formData(formData).build());
+        updateApprovalInstance(task, TASK_STATUS_IN_APPROVAL, approval.getProcessInstanceId(), actor, name);
+
+        Date now = approval.getStartTime() == null ? new Date() : approval.getStartTime();
+        QualityIssueTaskApprovalDO record = new QualityIssueTaskApprovalDO();
+        record.setTaskId(task.getId());
+        record.setProcessInstanceId(approval.getProcessInstanceId());
+        record.setApprovalNo("PENDING");
+        record.setApplicantId(actor);
+        record.setApplicantName(name);
+        record.setApplyTime(now);
+        record.setStatus(String.valueOf(ApprovalStatusEnum.RUNNING.getCode()));
+        record.setContentJson(content);
+        record.setCreatorId(actor);
+        record.setCreateBy(name);
+        record.setCreateTime(now);
+        record.setValidFlag(true);
+        record.setDelFlag(false);
+        if (approvalMapper.insert(record) != 1 || record.getId() == null) {
+            throw new ServiceException("整改审批记录保存失败");
+        }
+        // 审批单号由申请月份与入库后生成的记录 ID 组成。
+        LocalDate date = now.toInstant().atZone(ZoneId.of("Asia/Shanghai")).toLocalDate();
+        String approvalNo = "AP" + date.format(DateTimeFormatter.ofPattern("yyyyMM", Locale.ROOT))
+                + String.format(Locale.ROOT, "%06d", record.getId());
+        if (approvalMapper.update(null, new LambdaUpdateWrapper<QualityIssueTaskApprovalDO>()
+                .eq(QualityIssueTaskApprovalDO::getId, record.getId())
+                .set(QualityIssueTaskApprovalDO::getApprovalNo, approvalNo)) != 1) {
+            throw new ServiceException("整改审批单号保存失败");
+        }
+    }
+
+    private void cancelApproval(QualityIssueTaskDO task, String reason, Long actor, String name) {
+        // 旧版的审批中状态未关联流程，仍可直接撤回或取消，之后按新流程提交。
+        if (task.getProcessInstanceId() == null) {
+            return;
+        }
+        approvalApi.cancel(APPROVAL_BIZ_TYPE, task.getId().toString(), reason);
+        ApprovalRespDTO latest = approvalApi.getLatest(APPROVAL_BIZ_TYPE, task.getId().toString());
+        if (latest == null || !task.getProcessInstanceId().equals(latest.getProcessInstanceId())
+                || latest.getStatus() != ApprovalStatusEnum.CANCELLED) {
+            throw new ServiceException("整改审批已变化，请刷新后重试");
+        }
+        finishApprovalRecord(task, ApprovalStatusEnum.CANCELLED, null, latest.getEndTime(), actor, name);
+    }
+
+    /**
+     * 仅结束当前流程实例中仍处于审批中的记录。
+     */
+    private void finishApprovalRecord(QualityIssueTaskDO task, ApprovalStatusEnum status, String opinion,
+                                      Date endTime, Long actor, String name) {
+        if (approvalMapper.update(null, new UpdateWrapper<QualityIssueTaskApprovalDO>().set("UPDATER_ID", actor).lambda()
+                .eq(QualityIssueTaskApprovalDO::getTaskId, task.getId())
+                .eq(QualityIssueTaskApprovalDO::getProcessInstanceId, task.getProcessInstanceId())
+                .eq(QualityIssueTaskApprovalDO::getStatus, String.valueOf(ApprovalStatusEnum.RUNNING.getCode()))
+                .set(QualityIssueTaskApprovalDO::getStatus, String.valueOf(status.getCode()))
+                .set(QualityIssueTaskApprovalDO::getOpinion, StringUtils.truncate(opinion, 512))
+                .set(QualityIssueTaskApprovalDO::getEndTime, endTime == null ? new Date() : endTime)
+                .set(QualityIssueTaskApprovalDO::getUpdateBy, name)
+                .set(QualityIssueTaskApprovalDO::getUpdateTime, new Date())) != 1) {
+            throw new ServiceException("整改审批记录状态已变化");
+        }
+    }
+
+    /**
+     * 按原状态和原流程实例同时校验，避免其他操作覆盖审批状态。
+     */
+    private void updateApprovalInstance(QualityIssueTaskDO task, String target, String instanceId, Long actor, String name) {
+        LambdaUpdateWrapper<QualityIssueTaskDO> update = new UpdateWrapper<QualityIssueTaskDO>()
+                .set("UPDATER_ID", actor).lambda()
+                .eq(QualityIssueTaskDO::getId, task.getId())
+                .eq(QualityIssueTaskDO::getStatus, task.getStatus())
+                .set(QualityIssueTaskDO::getStatus, target)
+                .set(QualityIssueTaskDO::getProcessInstanceId, instanceId)
+                .set(QualityIssueTaskDO::getUpdateBy, name)
+                .set(QualityIssueTaskDO::getUpdateTime, new Date());
+        if (task.getProcessInstanceId() == null) {
+            update.isNull(QualityIssueTaskDO::getProcessInstanceId);
+        } else {
+            update.eq(QualityIssueTaskDO::getProcessInstanceId, task.getProcessInstanceId());
+        }
+        if (qualityIssueTaskMapper.update(null, update) != 1) {
+            throw new ServiceException("整改任务状态已变化，请刷新后重试");
+        }
+    }
+
+    /**
+     * 固化本次提交的有效整改明细及前后值，供历史审批查看。
+     */
+    private String serializeApprovalSnapshot(QualityIssueTaskDO task, List<QualityIssueTaskInfoDO> active) {
+        Map<Long, QualityIssueTaskInfoDO> activeById = active.stream()
+                .collect(Collectors.toMap(QualityIssueTaskInfoDO::getId, item -> item));
+        // 详情查询可能包含已失效的问题项，只有本次送审的有效明细可以写入快照。
+        List<QualityIssueTaskIssueItemRespVO> items = qualityIssueTaskMapper.selectTaskIssueItems(task.getId()).stream()
+                .filter(row -> activeById.containsKey(row.getTaskInfoId()))
+                .collect(Collectors.toList());
+        String masterNameLabel = fillIssueMetadata(task, items);
+        // 日志按 ID 升序读取，每条明细分别保留最近一次整改前和完成记录。
+        Map<Long, QualityIssueTaskLogDO> before = new HashMap<>();
+        Map<Long, QualityIssueTaskLogDO> after = new HashMap<>();
+        qualityIssueTaskLogMapper.selectList(new LambdaQueryWrapper<QualityIssueTaskLogDO>()
+                        .eq(QualityIssueTaskLogDO::getQualityIssueTaskId, task.getId())
+                        .in(QualityIssueTaskLogDO::getOperationType, "ASSIGN", "START", "MODIFY", "COMPLETE")
+                        .orderByAsc(QualityIssueTaskLogDO::getId))
+                .forEach(entry -> {
+                    if ("COMPLETE".equals(entry.getOperationType())) {
+                        after.put(entry.getTaskInfoId(), entry);
+                    } else {
+                        before.put(entry.getTaskInfoId(), entry);
+                    }
+                });
+        List<QualityIssueTaskApprovalItemRespVO> rows = new ArrayList<>();
+        for (QualityIssueTaskIssueItemRespVO item : items) {
+            QualityIssueTaskApprovalItemRespVO row = new QualityIssueTaskApprovalItemRespVO();
+            row.setMasterRecordId(Objects.toString(item.getMasterRecordId(), null));
+            row.setMasterCode(item.getMasterCode());
+            row.setMasterName(item.getMasterName());
+            row.setFailReason(item.getFailReason());
+            row.setTaskStatus(item.getTaskStatus());
+            row.setFieldName(item.getModelColumnName());
+            row.setRuleType(item.getRuleType());
+            row.setRequirement(activeById.get(item.getTaskInfoId()).getRequirement());
+            QualityIssueTaskLogDO previous = before.get(item.getTaskInfoId());
+            QualityIssueTaskLogDO completed = after.get(item.getTaskInfoId());
+            if (previous != null) {
+                row.setBeforeValue(previous.getBeforeValue());
+                if (row.getFieldName() == null) {
+                    row.setFieldName(previous.getRectificationField());
+                }
+            }
+            if (completed != null) {
+                // 缺少前序日志时，仅当完成日志同时区分前后值，才从中补取整改前值。
+                if (previous == null && completed.getAfterValue() != null) {
+                    row.setBeforeValue(completed.getBeforeValue());
+                }
+                // 兼容旧版完成日志，其中整改后值保存在 beforeValue。
+                row.setAfterValue(completed.getAfterValue() == null ? completed.getBeforeValue() : completed.getAfterValue());
+            }
+            rows.add(row);
+        }
+        QualityIssueTaskApprovalDetailRespVO detail = new QualityIssueTaskApprovalDetailRespVO();
+        detail.setTaskNo(task.getTaskNo());
+        detail.setTaskName(task.getTaskName());
+        detail.setModelId(Objects.toString(task.getModelId(), null));
+        detail.setModelName(task.getModelName());
+        detail.setModelCode(task.getModelCode());
+        detail.setModelVersion(task.getModelVersion());
+        detail.setMasterNameLabel(masterNameLabel);
+        fillApprovalTaskInfo(detail, task);
+        detail.setItems(rows);
+        try {
+            return OBJECT_MAPPER.writeValueAsString(detail);
+        } catch (JsonProcessingException e) {
+            throw new ServiceException("整改审批快照生成失败");
+        }
+    }
+
+    /**
+     * 补齐整改任务的关联质量任务、负责人和期限。提交时写入快照，读取历史时仅用于缺少这些信息的旧版快照。
+     */
+    private void fillApprovalTaskInfo(QualityIssueTaskApprovalDetailRespVO detail, QualityIssueTaskDO task) {
+        fillAssigneeNames(Collections.singletonList(task));
+        detail.setQualityTaskNames(qualityIssueTaskMapper.selectQualityTaskNames(task.getId()));
+        detail.setPriority(task.getPriority());
+        detail.setAssigneeName(task.getAssigneeName());
+        detail.setAssigneePhone(task.getAssigneePhone());
+        detail.setCreateTime(task.getCreateTime());
+        detail.setRectificationTime(task.getRectificationTime());
+    }
+
+    /**
+     * 按整改任务和流程实例读取提交快照。只读入口允许业务授权，办理入口必须命中本人待办。
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public QualityIssueTaskApprovalDetailRespVO getApprovalDetail(Long id, String processInstanceId,
+                                                                  String taskId, boolean readOnly) {
+        String bizId = id.toString();
+        // 只读入口也允许具备业务和模型权限的用户查看，办理入口要求当前待办权限。
+        boolean allowed = readOnly
+                ? approvalApi.canViewTask(APPROVAL_BIZ_TYPE, bizId, processInstanceId, taskId)
+                || canViewApprovalAsBusinessUser(id)
+                : StringUtils.isNotBlank(taskId) && approvalApi.canHandleTask(APPROVAL_BIZ_TYPE, bizId, processInstanceId, taskId);
+        if (!allowed) {
+            throw new AccessDeniedException("无权查看该整改审批详情");
+        }
+        QualityIssueTaskApprovalDO record = approvalMapper.selectOne(new LambdaQueryWrapper<QualityIssueTaskApprovalDO>()
+                .select(QualityIssueTaskApprovalDO::getContentJson)
+                .eq(QualityIssueTaskApprovalDO::getTaskId, id)
+                .eq(QualityIssueTaskApprovalDO::getProcessInstanceId, processInstanceId)
+                .eq(QualityIssueTaskApprovalDO::getValidFlag, true));
+        if (record == null) {
+            throw new ServiceException("整改审批记录不存在");
+        }
+        try {
+            QualityIssueTaskApprovalDetailRespVO detail = OBJECT_MAPPER.readValue(
+                    record.getContentJson(), QualityIssueTaskApprovalDetailRespVO.class);
+            detail.setRequestNo(processInstanceId);
+            return detail;
+        } catch (JsonProcessingException e) {
+            throw new ServiceException("整改审批快照解析失败");
+        }
+    }
+
+    private boolean canViewApprovalAsBusinessUser(Long id) {
+        if (!permissionService.hasPermi("quality:issueTask:query")) {
+            return false;
+        }
+        Long userId = SecurityUtils.getUserId();
+        QualityIssueTaskDO task = qualityIssueTaskMapper.selectById(id);
+        if (task == null || Boolean.FALSE.equals(task.getValidFlag()) || !isApprovalBusinessUser(task, userId)) {
+            return false;
+        }
+        return true;
+    }
+
+    private boolean isApprovalBusinessUser(QualityIssueTaskDO task, Long userId) {
+        return userId != null && (SecurityUtils.isAdmin(userId)
+                || userId.equals(task.getAssigneeId()) || userId.equals(task.getCreatorId()));
+    }
+
+    /**
+     * 查询单个整改任务的历次申请。按编号搜索时先限定可见实例，再统计和分页；
+     * 未按编号搜索时保留记录摘要，对不可查看的记录隐藏流程实例和节点。
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public PageResult<QualityIssueTaskApprovalRecordRespVO> getApprovalRecords(
+            Long id, QualityIssueTaskApprovalPageReqVO page) {
+        Long userId = SecurityUtils.getUserId();
+        QualityIssueTaskDO task = getQualityIssueTaskById(id);
+        if (Boolean.FALSE.equals(task.getValidFlag())) {
+            throw new ServiceException("整改任务不存在或已失效");
+        }
+        boolean businessViewer = isApprovalBusinessUser(task, userId);
+        QueryWrapper<QualityIssueTaskApprovalDO> query = new QueryWrapper<QualityIssueTaskApprovalDO>()
+                .eq("TASK_ID", id).eq("VALID_FLAG", true)
+                .eq(StringUtils.isNotBlank(page.getApprovalStatus()), "STATUS", page.getApprovalStatus());
+        String keyword = StringUtils.trimToEmpty(page.getRequestNo()).toLowerCase(Locale.ROOT);
+        Map<String, String> viewerTasks = new HashMap<>();
+        if (!keyword.isEmpty()) {
+            query.apply("INSTR(LOWER(PROCESS_INSTANCE_ID), {0}) > 0", keyword);
+        }
+        if (!keyword.isEmpty() && !businessViewer) {
+            // 非业务用户只能搜索本人有权查看的实例，先鉴权再分页，避免通过总数泄露隐藏编号。
+            List<QualityIssueTaskApprovalDO> candidates = approvalMapper.selectList(
+                    query.clone().select("PROCESS_INSTANCE_ID"));
+            for (QualityIssueTaskApprovalDO candidate : candidates) {
+                String processId = candidate.getProcessInstanceId();
+                String ownTask = approvalApi.findViewableTaskId(APPROVAL_BIZ_TYPE, id.toString(), processId);
+                if (StringUtils.isNotBlank(ownTask)) viewerTasks.put(processId, ownTask);
+            }
+            List<String> matched = new ArrayList<>(viewerTasks.keySet());
+            if (matched.isEmpty()) return new PageResult<>(Collections.emptyList(), 0L);
+            query.and(filter -> {
+                for (int start = 0; start < matched.size(); start += DISPLAY_BATCH_SIZE) {
+                    if (start > 0) filter.or();
+                    filter.in("PROCESS_INSTANCE_ID", matched.subList(start, Math.min(start + DISPLAY_BATCH_SIZE, matched.size())));
+                }
+            });
+        }
+        String column = page.getOrderByColumn();
+        boolean ascending = "asc".equals(page.getIsAsc());
+        if ("submitTime".equals(column) || "applyTime".equals(column)) {
+            query.orderBy(true, ascending, "APPLY_TIME");
+        } else if ("finishTime".equals(column) || "endTime".equals(column)) {
+            query.orderByAsc("CASE WHEN END_TIME IS NULL THEN 1 ELSE 0 END").orderBy(true, ascending, "END_TIME");
+        }
+        // 默认最新记录为编号 1，编号降序时反转记录顺序。兼容原有排序字段。
+        query.orderBy(true, ("index".equals(column) || "rowNumber".equals(column)) && !ascending, "ID");
+        Page<QualityIssueTaskApprovalDO> records = approvalMapper.selectPage(
+                new Page<>(page.getPageNum(), page.getPageSize()), query);
+        // 分页后只批量查询当前页在审实例的节点，是否向用户展示还需逐条判断。
+        String runningStatus = String.valueOf(ApprovalStatusEnum.RUNNING.getCode());
+        List<String> running = records.getRecords().stream()
+                .filter(record -> runningStatus.equals(record.getStatus()))
+                .map(QualityIssueTaskApprovalDO::getProcessInstanceId).collect(Collectors.toList());
+        Map<String, String> nodes = approvalApi.getCurrentNodeNames(running);
+        Map<Long, SysUser> applicants = new HashMap<>();
+        List<QualityIssueTaskApprovalRecordRespVO> rows = new ArrayList<>();
+        for (QualityIssueTaskApprovalDO entry : records.getRecords()) {
+            QualityIssueTaskApprovalRecordRespVO record = BeanUtils.toBean(entry, QualityIssueTaskApprovalRecordRespVO.class);
+            Long applicantId = entry.getApplicantId();
+            if (applicantId != null && !applicants.containsKey(applicantId)) {
+                applicants.put(applicantId, sysUserService.selectUserById(applicantId));
+            }
+            SysUser applicant = applicants.get(applicantId);
+            if (applicant != null && "0".equals(applicant.getDelFlag())) {
+                record.setApplicantPhone(applicant.getPhonenumber());
+            }
+            // 流程展示编号不授予查看权限。非业务用户仍需使用本人的任务 ID 查看对应快照。
+            String processId = entry.getProcessInstanceId();
+            String ownTask = businessViewer ? null : viewerTasks.computeIfAbsent(processId,
+                    key -> approvalApi.findViewableTaskId(APPROVAL_BIZ_TYPE, id.toString(), key));
+            record.setTaskId(ownTask);
+            record.setViewable(StringUtils.isNotBlank(processId) && (businessViewer || StringUtils.isNotBlank(ownTask)));
+            if (record.isViewable()) {
+                record.setRequestNo(processId);
+                record.setCurrentNode(nodes.get(processId));
+            } else {
+                record.setProcessInstanceId(null);
+            }
+            rows.add(record);
+        }
+        return new PageResult<>(rows, records.getTotal());
+    }
+
 
     /** 在一次状态操作或下发中复用模型标签和主数据字段值。 */
     private LogMetadata loadLogMetadata(Long modelId, ModelPublishedStructureRespDTO structure,
@@ -764,19 +1161,30 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
     private void appendLog(QualityIssueTaskDO task, QualityIssueTaskInfoDO info,
                            String action, String description, Long actorId, String actorName,
                            Long fieldId, LogMetadata metadata) {
+        QualityIssueTaskLogDO entry = operationEntry(task, info, action,
+                "问题项 " + info.getIssueInfoId() + "：" + description, actorId, actorName);
+        ModelPublishedColumnRespDTO field = metadata.fields.get(fieldId);
+        Map<String, String> values = metadata.values.get(info.getMasterRecordId());
+        // 现有整改记录在操作发生时以 beforeValue 保存当时的字段值。
+        entry.setBeforeValue(field == null || values == null ? null : values.get(field.getCode()));
+        entry.setRemark("rectification:v1:" + action);
+        entry.setRectificationField(field == null ? null : field.getName());
+        entry.setMasterDataObject(metadata.modelName);
+        saveLog(entry);
+    }
+
+    private void appendOperationLog(QualityIssueTaskDO task, QualityIssueTaskInfoDO info, String action,
+                                    String description, Long actorId, String actorName) {
+        saveLog(operationEntry(task, info, action, description, actorId, actorName));
+    }
+
+    private QualityIssueTaskLogDO operationEntry(QualityIssueTaskDO task, QualityIssueTaskInfoDO info, String action,
+                                                 String description, Long actorId, String actorName) {
         Date now = new Date();
         QualityIssueTaskLogDO entry = new QualityIssueTaskLogDO();
         entry.setQualityIssueTaskId(task.getId());
         entry.setIssueId(info.getIssueId());
         entry.setTaskInfoId(info.getId());
-        // 整改前值取自主数据快照，整改后值留空。
-        ModelPublishedColumnRespDTO field = metadata.fields.get(fieldId);
-        Map<String, String> values = metadata.values.get(info.getMasterRecordId());
-        entry.setBeforeValue(field == null || values == null ? null : values.get(field.getCode()));
-        entry.setAfterValue(null);
-        entry.setRectificationField(field == null ? null : field.getName());
-        entry.setMasterDataObject(metadata.modelName);
-
         entry.setTaskSendId(task.getCreatorId());
         entry.setTaskHandlerId(actorId);
         entry.setSendTime(task.getCreateTime());
@@ -784,10 +1192,17 @@ public class QualityIssueTaskServiceImpl extends ServiceImpl<QualityIssueTaskMap
         entry.setCreateTime(now);
         entry.setCreatorId(actorId);
         entry.setCreateBy(actorName);
-        entry.setDescription("问题项 " + info.getIssueInfoId() + "：" + description);
-        entry.setRemark("rectification:v1:" + action);
+        entry.setUpdateTime(now);
+        entry.setUpdatorId(actorId);
+        entry.setUpdateBy(actorName);
+        entry.setDescription(description);
+        entry.setOperationType(action);
         entry.setValidFlag(true);
         entry.setDelFlag(false);
+        return entry;
+    }
+
+    private void saveLog(QualityIssueTaskLogDO entry) {
         if (qualityIssueTaskLogMapper.insert(entry) != 1) {
             throw new ServiceException("处理记录保存失败");
         }

@@ -29,63 +29,44 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;
 import tech.qiantong.qdata.mdm.common.constant.HttpStatus;
-import tech.qiantong.qdata.mdm.common.utils.object.BeanUtils;
-import tech.qiantong.qdata.mdm.merge.controller.admin.detect.vo.MergeGroupRespVO;
-import tech.qiantong.qdata.mdm.merge.service.review.IMergeReviewQueryService;
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
-import tech.qiantong.qdata.mdm.merge.service.source.IMergeSourceTableService;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingApprovalRecordRespVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingDetailRespVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingFieldRespVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingLogPageReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingPageReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingRespVO;
+import tech.qiantong.qdata.mdm.common.utils.object.BeanUtils;
+import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalApi;
+import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestDO;
+import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestItemDO;
+import tech.qiantong.qdata.mdm.master.dal.dataobject.source.MasterFieldSourceRelDO;
+import tech.qiantong.qdata.mdm.master.dal.dataobject.source.MasterSourceRelDO;
+import tech.qiantong.qdata.mdm.master.dal.mapper.change.MasterChangeRequestItemMapper;
+import tech.qiantong.qdata.mdm.master.dal.mapper.change.MasterChangeRequestMapper;
+import tech.qiantong.qdata.mdm.master.dal.mapper.source.MasterFieldSourceRelMapper;
+import tech.qiantong.qdata.mdm.master.dal.mapper.source.MasterSourceRelMapper;
+import tech.qiantong.qdata.mdm.merge.controller.admin.detect.vo.MergeGroupRespVO;
+import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.*;
 import tech.qiantong.qdata.mdm.merge.convert.manage.MergeManageConvert;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergeCandidateGroupDO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergePendingMasterDO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergePendingMasterFieldDO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergePendingMasterLogDO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergeQualityLogDO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergeRecordDO;
+import tech.qiantong.qdata.mdm.merge.dal.dataobject.*;
 import tech.qiantong.qdata.mdm.merge.dal.mapper.detect.MergeCandidateGroupMapper;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergePendingMasterFieldMapper;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergePendingMasterLogMapper;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergePendingMasterMapper;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergeQualityLogMapper;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergeRecordMapper;
-import tech.qiantong.qdata.mdm.merge.domain.manage.MergePendingQueryBO;
+import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.*;
 import tech.qiantong.qdata.mdm.merge.domain.manage.MergeEffectiveResultBO;
+import tech.qiantong.qdata.mdm.merge.domain.manage.MergePendingQueryBO;
 import tech.qiantong.qdata.mdm.merge.enums.MergeCodes;
 import tech.qiantong.qdata.mdm.merge.enums.MergeManageQueryEnum;
 import tech.qiantong.qdata.mdm.merge.service.manage.IMergeManageQueryService;
+import tech.qiantong.qdata.mdm.merge.service.review.IMergeReviewQueryService;
 import tech.qiantong.qdata.mdm.merge.service.source.IMergeSourceSnapshotService;
+import tech.qiantong.qdata.mdm.merge.service.source.IMergeSourceTableService;
 import tech.qiantong.qdata.mdm.merge.support.MergeAudit;
 import tech.qiantong.qdata.mdm.merge.support.MergeJson;
 import tech.qiantong.qdata.mdm.merge.support.SourceSnapshot;
-import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestDO;
-import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestItemDO;
-import tech.qiantong.qdata.mdm.master.dal.dataobject.source.MasterSourceRelDO;
-import tech.qiantong.qdata.mdm.master.dal.dataobject.source.MasterFieldSourceRelDO;
-import tech.qiantong.qdata.mdm.master.dal.mapper.change.MasterChangeRequestItemMapper;
-import tech.qiantong.qdata.mdm.master.dal.mapper.change.MasterChangeRequestMapper;
-import tech.qiantong.qdata.mdm.master.dal.mapper.source.MasterSourceRelMapper;
-import tech.qiantong.qdata.mdm.master.dal.mapper.source.MasterFieldSourceRelMapper;
+import tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelBaseDO;
 import tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelColumnDO;
+import tech.qiantong.qdata.mdm.model.dal.mapper.base.ModelBaseMapper;
 import tech.qiantong.qdata.mdm.model.dal.mapper.base.ModelColumnMapper;
 import tech.qiantong.qdata.mdm.rule.dal.dataobject.ruleSurvivor.RuleSurvivorDO;
 import tech.qiantong.qdata.mdm.rule.dal.mapper.ruleSurvivor.RuleSurvivorMapper;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import javax.annotation.Resource;
+import java.util.*;
 
 /**
  * 合并管理查询服务，批量加载关联展示数据并转换响应。
@@ -121,6 +102,8 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
 
     @Resource
     private ModelColumnMapper modelColumnMapper;
+    @Resource
+    private ModelBaseMapper modelBaseMapper;
 
     @Resource
     private RuleSurvivorMapper ruleSurvivorMapper;
@@ -140,6 +123,9 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
     @Resource
     private MasterFieldSourceRelMapper masterFieldSourceRelMapper;
 
+    @Resource
+    private ApprovalApi approvalApi;
+
     /**
      * 分页查询合并结果，状态范围和旧关键字兼容逻辑在此解析。
      */
@@ -151,10 +137,10 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
         if (reqVO.getProcessType() != null && !reqVO.getProcessType().trim().isEmpty()) {
             // 处理类型存储在合并记录表，先解析记录 ID 再过滤待提交结果。
             List<MergeRecordDO> records = mergeRecordMapper.selectList(
-                new LambdaQueryWrapper<MergeRecordDO>()
-                    .eq(reqVO.getModelId() != null, MergeRecordDO::getModelId, reqVO.getModelId())
-                    .eq(MergeRecordDO::getProcessType, reqVO.getProcessType())
-                    .eq(MergeRecordDO::getValidFlag, MergeCodes.YES));
+                    new LambdaQueryWrapper<MergeRecordDO>()
+                            .eq(reqVO.getModelId() != null, MergeRecordDO::getModelId, reqVO.getModelId())
+                            .eq(MergeRecordDO::getProcessType, reqVO.getProcessType())
+                            .eq(MergeRecordDO::getValidFlag, MergeCodes.YES));
             recordIds = new ArrayList<>();
             for (MergeRecordDO record : records) {
                 recordIds.add(record.getId());
@@ -216,7 +202,9 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
         return new PageResult<>(rows, page.getTotal());
     }
 
-    /** 复用匹配审核的批量摘要，统一任务、检测版本、来源编码和规则名称。 */
+    /**
+     * 复用匹配审核的批量摘要，统一任务、检测版本、来源编码和规则名称。
+     */
     private Map<Long, MergeGroupRespVO> groupSummaries(Map<Long, MergeCandidateGroupDO> groups) {
         List<MergeGroupRespVO> rows = BeanUtils.toBean(new ArrayList<>(groups.values()), MergeGroupRespVO.class);
         mergeReviewQueryService.fillSummary(rows);
@@ -234,6 +222,70 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
     public MergePendingDetailRespVO detail(Long pendingId) {
         MergePendingMasterDO pending = pendingOrThrow(pendingId);
         syncMasterResult(pending);
+        MergePendingDetailRespVO detail = buildDetail(pending, null);
+        if (MergeCodes.PENDING_REJECTED.equals(pending.getStatus())) {
+            String reason = approvalApi.getRejectionReason(pending.getFlowInstanceId());
+            detail.setRejectionReason(reason == null ? pending.getErrorMessage() : reason);
+        }
+        if (pending.getQualityLogId() != null) {
+            MergeQualityLogDO qualityLog = mergeQualityLogMapper.selectById(pending.getQualityLogId());
+            if (qualityLog != null) {
+                detail.setQualityMessage(qualityLog.getResultMessage());
+                detail.setQualityDetail(qualityLog.getResultDetail());
+            }
+        }
+        if (pending.getFlowInstanceId() != null) {
+            MergePendingMasterLogDO log = submission(pendingId, pending.getFlowInstanceId());
+            detail.setSubmitReason(log == null ? null : log.getReason());
+        }
+        if (MergeCodes.PENDING_EFFECTIVE.equals(pending.getStatus())) {
+            fillEffectiveResult(detail);
+        }
+        return detail;
+    }
+
+    /**
+     * 按送审日志还原当次结果版本、内容和提交原因。办理入口还要求该实例仍对应当前在审结果。
+     */
+    @Override
+    public MergePendingDetailRespVO approvalSnapshot(Long pendingId, String processInstanceId, boolean readOnly) {
+        MergePendingMasterDO pending = pendingOrThrow(pendingId);
+        // 驳回后重新送审会绑定新流程。旧流程可查历史，不能再操作当前合并结果。
+        if (!readOnly && (!Objects.equals(processInstanceId, pending.getFlowInstanceId())
+                || !MergeCodes.PENDING_APPROVING.equals(pending.getStatus()))) {
+            throw new ServiceException("该合并审批任务已失效");
+        }
+        MergePendingMasterLogDO log = submission(pendingId, processInstanceId);
+        if (log == null) throw new ServiceException("未找到对应的合并审批快照");
+        // 历史查看不触发生效同步，也不读取其他版本的质检、提交或驳回信息。
+        MergePendingDetailRespVO detail = buildDetail(pending, log);
+        detail.setFlowInstanceId(processInstanceId);
+        detail.setSubmitReason(log.getReason());
+        detail.setResultVersionNo(log.getAfterVersionNo());
+        detail.setResultData(log.getAfterData());
+        return detail;
+    }
+
+    /**
+     * 按结果 ID 和流程实例 ID 定位有效送审日志，排除同一流程的调整、确认及回调日志。
+     *
+     * @return 送审时的版本、结果数据和原因；找不到时返回 null，不回退到最新提交
+     */
+    private MergePendingMasterLogDO submission(Long pendingId, String processInstanceId) {
+        return mergePendingMasterLogMapper.selectOne(new LambdaQueryWrapper<MergePendingMasterLogDO>()
+                .select(MergePendingMasterLogDO::getAfterVersionNo, MergePendingMasterLogDO::getAfterData,
+                        MergePendingMasterLogDO::getReason)
+                .eq(MergePendingMasterLogDO::getPendingId, pendingId)
+                .eq(MergePendingMasterLogDO::getFlowInstanceId, processInstanceId)
+                .eq(MergePendingMasterLogDO::getActionType, MergeCodes.LOG_SUBMIT)
+                .eq(MergePendingMasterLogDO::getValidFlag, MergeCodes.YES));
+    }
+
+    /**
+     * 来源候选值始终取组成员固定版本；历史审批的最终值取该次提交日志。
+     */
+    private MergePendingDetailRespVO buildDetail(MergePendingMasterDO pending, MergePendingMasterLogDO submission) {
+        Long pendingId = pending.getId();
         MergeRecordDO record = pending.getMergeRecordId() == null ? null
                 : mergeRecordMapper.selectById(pending.getMergeRecordId());
         MergeCandidateGroupDO group = pending.getObjectGroupId() == null ? null
@@ -247,30 +299,44 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
         detail.setGroupNo(group == null ? null : group.getGroupNo());
         detail.setGroupType(group == null ? null : group.getType());
         fillDetailSummary(detail, group);
-        if (pending.getQualityLogId() != null) {
-            MergeQualityLogDO qualityLog = mergeQualityLogMapper.selectById(pending.getQualityLogId());
-            if (qualityLog != null) {
-                detail.setQualityMessage(qualityLog.getResultMessage());
-                detail.setQualityDetail(qualityLog.getResultDetail());
-            }
-        }
-        Map<Long, String> survivorRuleNames = survivorRuleNames(fields);
+        Map<Long, String> survivorRuleNames = submission == null ? survivorRuleNames(fields) : Collections.emptyMap();
+        JsonNode values = submission == null ? null : MergeJson.readStrict(submission.getAfterData());
+        if (values != null && !values.isObject()) throw new ServiceException("合并审批快照格式无效");
         List<MergePendingFieldRespVO> views = new ArrayList<>();
         for (MergePendingMasterFieldDO field : fields) {
             ModelColumnDO column = columns.get(field.getModelColumnId());
             MergePendingFieldRespVO view = MergeManageConvert.toField(
                     field, column, survivorRuleNames.get(field.getSurvivorRuleId()));
+            if (values != null) {
+                // 旧日志只保存提交值，来源归属只在同一版本且值一致时可信。
+                JsonNode value = values.get(field.getFieldPath());
+                // 送审时没有的字段不展示；快照里显式保存的 JSON null 则表示该字段当时为空。
+                if (value == null) continue;
+                String submitted = value.isNull() ? null : value.asText();
+                if (submission.getAfterVersionNo() == null
+                        || !submission.getAfterVersionNo().equals(pending.getResultVersionNo())
+                        || !MergeAudit.same(submitted, field.getFinalValue())) {
+                    view.setSourceVersionId(null);
+                    view.setValueSourceType(null);
+                }
+                view.setFinalValue(submitted);
+            }
             view.setCandidates(MergeManageConvert.candidates(snapshots, field.getFieldPath()));
             views.add(view);
         }
         detail.setFields(views);
-        if (MergeCodes.PENDING_EFFECTIVE.equals(pending.getStatus())) {
-            fillEffectiveResult(detail);
+        if (pending.getFlowInstanceId() != null || submission != null) {
+            detail.setBusinessName(businessName(submission == null ? pending.getResultData() : submission.getAfterData(), new ArrayList<>(columns.values())));
+            ModelBaseDO model = pending.getModelId() == null ? null : modelBaseMapper.selectById(pending.getModelId());
+            detail.setModelName(model == null ? null : model.getName());
+            detail.setModelCode(model == null ? null : model.getCode());
         }
         return detail;
     }
 
-    /** 详情基础字段与列表共用检测任务及候选组摘要。 */
+    /**
+     * 详情基础字段与列表共用检测任务及候选组摘要。
+     */
     private void fillDetailSummary(MergePendingDetailRespVO detail, MergeCandidateGroupDO group) {
         if (group == null) {
             return;
@@ -287,7 +353,9 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
         detail.setTransferTime(group.getTransferTime());
     }
 
-    /** 将主数据执行器的最终结果回写到融合结果。 */
+    /**
+     * 将主数据执行器的最终结果回写到融合结果。
+     */
     private void syncMasterResult(MergePendingMasterDO pending) {
         if (pending == null || pending.getRequestId() == null
                 || !MergeCodes.PENDING_WAIT_EFFECT.equals(pending.getStatus())) {
@@ -327,7 +395,9 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
         }
     }
 
-    /** 将本次合并实际参与的来源记录登记到权威主数据来源关系。 */
+    /**
+     * 将本次合并实际参与的来源记录登记到权威主数据来源关系。
+     */
     private void writeSourceRelations(MergePendingMasterDO pending, Long masterRecordId) {
         if (masterRecordId == null || pending.getObjectGroupId() == null) {
             return;
@@ -415,7 +485,9 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
         }
     }
 
-    /** 读取本次正式版本，兼容权威库快照中使用大写列编码的字段。 */
+    /**
+     * 读取本次正式版本，兼容权威库快照中使用大写列编码的字段。
+     */
     private void fillEffectiveResult(MergePendingDetailRespVO detail) {
         MergeEffectiveResultBO effective = mergePendingMasterMapper.selectEffectiveResult(detail.getId());
         if (effective == null) {
@@ -444,7 +516,7 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
      * 校验待合并结果后分页读取操作日志，并转换为审批记录展示对象。
      *
      * @param pendingId 待合并结果编号
-     * @param reqVO 分页参数
+     * @param reqVO     分页参数
      * @return 审批与流转记录分页数据
      */
     @Override
@@ -466,7 +538,7 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
         List<MergeCandidateGroupDO> matchedGroups = mergeCandidateGroupMapper.selectList(
                 new LambdaQueryWrapper<MergeCandidateGroupDO>()
                         .select(MergeCandidateGroupDO::getId)
-                .like(MergeCandidateGroupDO::getGroupNo, groupNo));
+                        .like(MergeCandidateGroupDO::getGroupNo, groupNo));
         List<Long> ids = new ArrayList<>();
         for (MergeCandidateGroupDO matchedGroup : matchedGroups) {
             if (matchedGroup.getId() != null) {
@@ -619,8 +691,8 @@ public class MergeManageQueryServiceImpl implements IMergeManageQueryService {
         return mergePendingMasterFieldMapper.selectList(
                 new LambdaQueryWrapper<MergePendingMasterFieldDO>()
                         .eq(MergePendingMasterFieldDO::getPendingId, pendingId)
-                .eq(MergePendingMasterFieldDO::getValidFlag, MergeCodes.YES)
-                .orderByAsc(MergePendingMasterFieldDO::getId));
+                        .eq(MergePendingMasterFieldDO::getValidFlag, MergeCodes.YES)
+                        .orderByAsc(MergePendingMasterFieldDO::getId));
     }
 
     /**

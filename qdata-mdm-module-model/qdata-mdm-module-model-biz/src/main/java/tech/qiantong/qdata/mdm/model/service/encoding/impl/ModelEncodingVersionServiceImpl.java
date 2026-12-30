@@ -161,7 +161,9 @@ public class ModelEncodingVersionServiceImpl extends ServiceImpl<ModelEncodingVe
         if (versions.stream().anyMatch(version -> !Integer.valueOf(1).equals(version.getStatus()))) {
             throw new ServiceException("仅草稿状态的编码方案版本允许删除", HttpStatus.WARN);
         }
-        if (modelColumnMapper.selectCount(new QueryWrapper<ModelColumnDO>().in("encoding_version_id", ids)) > 0) {
+        if (modelColumnMapper.selectCount(new QueryWrapper<ModelColumnDO>()
+                .eq("encoding_mode", "AUTOMATIC")
+                .in("encoding_version_id", ids)) > 0) {
             throw new ServiceException("编码方案版本已被模型字段引用，无法删除", HttpStatus.WARN);
         }
         // 删除时再次约束草稿状态，防止校验后版本已发布；整批不一致时回滚。

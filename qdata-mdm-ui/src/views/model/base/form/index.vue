@@ -36,7 +36,9 @@
             :value="form.version?.status"
             @click="handleDetail(form, 'versions')"
         />
-        <span class="model-form-header-tip">模型配置完成后按步骤执行校验与发布</span>
+        <span class="model-form-header-tip">{{
+            needsApproval ? '修改审批通过后生成修订版，当前正式版本继续生效' : '模型配置完成后按步骤执行校验与发布'
+          }}</span>
       </div>
       <div class="data-actions">
         <el-button
@@ -50,7 +52,8 @@
           </template>
           查看单模型图谱
         </el-button>
-        <el-button :loading="submitting" :disabled="!detailLoaded" @click="saveDraft">保存草稿</el-button>
+        <el-button v-if="!needsApproval" :disabled="!detailLoaded" :loading="submitting" @click="saveDraft">保存草稿
+        </el-button>
       </div>
     </div>
     <div class="wizard-steps mb15">
@@ -438,7 +441,7 @@
             type="primary"
             :loading="submitting"
             @click="submitForm"
-        >保存并退出
+        >{{ needsApproval ? '提交修改审批' : '保存并退出' }}
         </el-button>
       </div>
     </div>
@@ -533,6 +536,7 @@ import {useDict, loadDict} from "@/utils/dict";
 import {Check} from "@element-plus/icons-vue";
 
 import {getPublishedModelStructure} from "@/api/model/base/published";
+import {MODEL_STATUS} from "@/utils/model/modelStatus";
 import {provide} from "vue";
 import {ElMessageBox} from "element-plus";
 import {addBase, getBase, updateBase} from "@/api/model/base/base";
@@ -669,6 +673,8 @@ const submitting = ref(false);
 const detailLoaded = ref(false);
 // 独立保存打开页面时的配置，只用于表单修改规则，不用于禁用整页操作。
 const originalModel = ref(null);
+// 修订中已有正式版本，但只有从已发布状态发起的修改需要审批。
+const needsApproval = computed(() => Number(originalModel.value?.version?.status) === MODEL_STATUS.PUBLISHED);
 /** 单独保留成功发布的字段，删除并保存草稿后仍可识别同名字段。 */
 const publishedStructure = ref(null);
 
@@ -987,6 +993,12 @@ async function loadModelDetail(id) {
   detailLoaded.value = false;
   const response = await getBase(id);
   const detail = response.data || {};
+  const status = String(detail.version?.status);
+  if (!['0', '1', '2'].includes(status)) {
+    proxy.$modal.msgWarning(Number(status) === MODEL_STATUS.APPROVING ? '模型审批中，暂不能修改' : '当前模型不可修改');
+    returnToList();
+    return;
+  }
   // 与表单分开复制，用户修改不能覆盖修改判断所需的原值。
   originalModel.value = JSON.parse(JSON.stringify(detail));
   for (const node of [originalModel.value, ...(originalModel.value.subModels || [])]) {
@@ -1090,7 +1102,7 @@ async function initializeWizard() {
     loadValidationItems(),
   ]);
   // 有模型 ID 时加载已有模型，无 ID 时保留新增默认值。
-  if (route.query.id) await loadModelDetail(route.query.id);
+  if (route.query.id) return loadModelDetail(route.query.id);
   detailLoaded.value = true;
 }
 
@@ -1177,10 +1189,7 @@ async function handleStepChange(targetStep) {
 
 /** 校验当前步骤后进入下一步。 */
 async function handleNextStep() {
-  if (!detailLoaded.value) return;
-  if (await canLeaveStep(currentStep.value)) {
-    currentStep.value += 1;
-  }
+  return handleStepChange(currentStep.value + 1);
 }
 
 /** 返回上一步，最低停留在基础信息。 */
@@ -1300,12 +1309,13 @@ async function saveDraft() {
 
 // 保存并退出在保存成功后返回列表。
 async function submitForm() {
+  if (!(await canLeaveStep(currentStep.value))) return;
   await saveModel(false);
 }
 
-// 移除新增的统一校验和版本指纹检查，仍通过原新增、修改接口保存当前配置。
+// 已发布模型通过修改接口提交审批，草稿和修订版直接更新。
 async function saveModel(draft) {
-  if (!detailLoaded.value || submitting.value) return;
+  if (!detailLoaded.value || submitting.value || (draft && needsApproval.value)) return;
   const isUpdate = !!form.id;
   submitting.value = true;
   try {
@@ -1328,6 +1338,8 @@ async function saveModel(draft) {
     void _published;
     void _snapshot;
     void _instance;
+    // 编辑期间同一个版本可能已发布，提交打开页面时的版本状态，供后端识别过期编辑。
+    if (isUpdate) command.expectedVersionStatus = originalModel.value?.version?.status;
     const response = await (isUpdate ? updateBase(command) : addBase(command));
     if (draft) {
       // 新增接口返回模型 ID，后续保存必须改用修改接口。
@@ -1343,7 +1355,7 @@ async function saveModel(draft) {
     } else {
       returnToList();
     }
-    proxy.$modal.msgSuccess(draft ? '草稿保存成功' : isUpdate ? '修改保存成功' : '模型新增成功');
+    proxy.$modal.msgSuccess(draft ? '草稿保存成功' : needsApproval.value ? '已提交修改审批' : isUpdate ? '修改保存成功' : '模型新增成功');
   } finally {
     submitting.value = false;
   }

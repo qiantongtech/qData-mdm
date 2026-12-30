@@ -210,6 +210,17 @@
             and rv.DEL_FLAG = '0'
     </sql>
 
+    <!-- 仅模型定义展示审批中。正式版本及物化查询继续按原版本状态判断可用性。 -->
+    <sql id="modelDisplayStatus">
+        CASE WHEN pending.PROCESS_INSTANCE_ID IS NOT NULL THEN 5 ELSE v.STATUS END
+    </sql>
+    <!-- 只关联当前版本的在审申请，历史版本的流程不影响当前模型状态。 -->
+    <sql id="joinRunningApproval">
+        left join MODEL_BASE_APPROVAL pending on pending.MODEL_ID = mb.ID
+            and pending.VERSION_ID = mb.VERSION_ID and pending.STATUS = 'RUNNING'
+            and pending.BIZ_TYPE in ('MODEL_UPDATE', 'MODEL_PUBLISH', 'MODEL_DISABLE')
+    </sql>
+
     <!-- 主表单独分页，版本对象通过 JOIN 结果映射，字段和子模型通过独立查询装配。 -->
     <sql id="selectModelBaseWithVersionsSql">
         select mb.ID,
@@ -239,7 +250,7 @@
         v.CHANGE_DATA as VERSION_CHANGE_DATA,
         v.VALID_FLAG as VERSION_VALID_FLAG,
         v.DEL_FLAG as VERSION_DEL_FLAG,
-        v.STATUS as VERSION_STATUS,
+        <include refid="modelDisplayStatus"/> as VERSION_STATUS,
         rv.ID as RELEASE_VERSION_ID,
         rv.MODEL_ID as RELEASE_VERSION_MODEL_ID,
         rv.BASE_VERSION_ID as RELEASE_VERSION_BASE_VERSION_ID,
@@ -251,6 +262,7 @@
         rv.STATUS as RELEASE_VERSION_STATUS
         from MODEL_BASE mb
         left join MODEL_VERSION v on v.ID = mb.VERSION_ID and v.DEL_FLAG = '0'
+        <include refid="joinRunningApproval"/>
         <include refid="joinPublishedVersionSql"/>
     </sql>
 
@@ -277,7 +289,7 @@
                 </otherwise>
             </choose>
             <if test="req.type != null and req.type != ''">and mb.TYPE = #{req.type}</if>
-            <if test="req.status != null">and v.STATUS = #{req.status}</if>
+            <if test="req.status != null">and <include refid="modelDisplayStatus"/> = #{req.status}</if>
         </where>
         order by mb.CREATE_TIME desc, mb.ID desc
     </sql>
@@ -334,7 +346,7 @@
                v.CHANGE_DATA as VERSION_CHANGE_DATA,
                v.VALID_FLAG as VERSION_VALID_FLAG,
                v.DEL_FLAG as VERSION_DEL_FLAG,
-               v.STATUS as VERSION_STATUS,
+               <include refid="modelDisplayStatus"/> as VERSION_STATUS,
                rv.ID as RELEASE_VERSION_ID,
                rv.MODEL_ID as RELEASE_VERSION_MODEL_ID,
                rv.BASE_VERSION_ID as RELEASE_VERSION_BASE_VERSION_ID,
@@ -346,6 +358,7 @@
                rv.STATUS as RELEASE_VERSION_STATUS
         from MODEL_BASE mb
                  left join MODEL_VERSION v on v.ID = mb.VERSION_ID and v.DEL_FLAG = '0'
+                 <include refid="joinRunningApproval"/>
                  <include refid="joinPublishedVersionSql"/>
         where mb.ID = #{id} and mb.DEL_FLAG = '0'
     </select>

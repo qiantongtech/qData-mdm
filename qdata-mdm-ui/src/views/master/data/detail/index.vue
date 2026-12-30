@@ -22,7 +22,6 @@
   Commercial licensing inquiries: https://docs.qdata.tech/business/policy.html
 -->
 
-
 <template>
   <div class="app-container">
     <RecordDetailContent
@@ -34,6 +33,7 @@
       :detail="recordDetail"
       :status-options="master_data_status"
       :approval-status-options="master_change_request_status"
+      @back="returnToList"
     />
     <div v-else class="record-placeholder" v-loading="loading">
       <el-empty v-if="error" :description="error">
@@ -49,13 +49,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { getMasterRecordDetail } from '@/api/master/data/data'
 import RecordDetailContent from './components/RecordDetailContent.vue'
 import { checkPermi } from '@/utils/permission'
-import { useDict } from '@/utils/dict'
 
 const route = useRoute()
 const router = useRouter()
 const routeBase = computed(() => '/master/instance')
 const { proxy } = getCurrentInstance()
-const { master_data_status, master_change_request_status } = useDict(
+const { master_data_status, master_change_request_status } = proxy.useDict(
   'master_data_status', 'master_change_request_status'
 )
 const instanceId = computed(() => route.query.instanceId)
@@ -113,11 +112,9 @@ function returnToList() {
 </script>
 
 <style scoped lang="scss">
-.record-placeholder {
-  min-height: 340px;
-  padding: var(--qt-space-3) var(--qt-space-4);
-  background: var(--qt-surface-background);
-  border: 1px solid var(--qt-border-color);
-}
-.record-placeholder .el-button { margin-top: var(--qt-space-4); }
+.authority-record-page { min-height: 100%; background: #f3f6fa; color: #333; }
+.record-breadcrumb { margin-bottom: 14px; color: #8793a5; font-size: 14px; }
+.record-breadcrumb strong { color: #344054; font-weight: 500; }
+.record-placeholder { min-height: 340px; padding: 13px 15px; background: #fff; border: 1px solid #e4eaf3; }
+.record-placeholder .el-button { margin-top: 15px; }
 </style>

@@ -103,3 +103,21 @@ export function delQualityIssueTask(ids) {
     method: 'delete'
   })
 }
+
+/** 读取指定流程实例提交时的整改审批快照。 */
+export function getQualityIssueTaskApprovalDetail(id, params) {
+    return request({
+        url: '/quality/issueTask/' + id + '/approval-detail',
+        method: 'get',
+        params
+    })
+}
+
+/** 分页查询整改任务的历次审批记录。 */
+export function listQualityIssueTaskApprovalRecords(id, params) {
+    return request({
+        url: '/quality/issueTask/' + id + '/approval-records',
+        method: 'get',
+        params
+    })
+}

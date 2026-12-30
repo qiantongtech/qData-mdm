@@ -23,7 +23,7 @@
 -->
 
 <template>
-  <div ref="dialogContainer">
+  <div ref="dialogContainer" class="app-container">
     <el-dialog v-if="dialogContainer" :model-value="modelValue" :title="`${actionLabel}主数据申请`" width="800px"
                append-to-body :append-to="dialogContainer" draggable destroy-on-close @close="close"
                class="dialog"
@@ -32,16 +32,24 @@
         <el-form ref="formRef" :model="form" :rules="rules" label-width="80px"
                  class="column-form" scroll-to-error @submit.prevent
         >
-          <qt-form-item label="编号" class="row-full">
+          <qt-form-item label="主数据ID" class="row-full">
             <el-input :model-value="recordNo" disabled />
           </qt-form-item>
+          <qt-form-item v-if="targetStatus" label="状态变化" class="row-full">
+            <dict-tag :options="master_data_status || []" :value="currentStatus" />
+            <span class="mx-2" aria-hidden="true">→</span>
+            <dict-tag :options="master_data_status || []" :value="targetStatus" />
+          </qt-form-item>
           <qt-form-item label="申请原因" prop="applyReason" class="row-full">
-            <el-input v-model="form.applyReason"
-                      type="textarea"
-                      :rows="4"
-                      maxlength="256个字符"
-                      show-word-limit placeholder="请输入本次状态变更的原因"
-            />
+            <div class="el-textarea">
+              <el-input v-model="form.applyReason"
+                        type="textarea"
+                        :rows="4"
+                        :maxlength="applyReasonLimit"
+                        placeholder="请输入本次状态变更的原因"
+              />
+              <span class="el-input__count">{{ form.applyReason.length }} / {{ applyReasonLimit }}个字符</span>
+            </div>
           </qt-form-item>
         </el-form>
       </div>
@@ -50,7 +58,7 @@
           <el-button @click="close">取 消</el-button>
           <el-button type="primary" :loading="saving"
                      :disabled="loading || !targetStatus" @click="save"
-          >确 定</el-button>
+          >提交审批</el-button>
         </div>
       </template>
     </el-dialog>
@@ -59,27 +67,9 @@
 
 <script setup>
 import { computed, getCurrentInstance, reactive, ref, watch } from 'vue'
-import { useDict } from '@/utils/dict'
 import { getMasterRecordDetail } from '@/api/master/data/data'
-import { submitMasterChangeMaintenance } from '@/api/master/change/request'
-
-// 与后端 MasterLifecycleRules 保持一致，归档为终态。
-const LIFECYCLE_TRANSITIONS = {
-  '1': { FREEZE: '2', INVALIDATE: '3' },
-  '2': { UNFREEZE: '1', INVALIDATE: '3' },
-  '3': { RECOVER: '1', ARCHIVE: '4' }
-}
-
-function getLifecycleTarget(status, action) {
-  return Object.hasOwn(LIFECYCLE_TRANSITIONS, status) && Object.hasOwn(LIFECYCLE_TRANSITIONS[status], action)
-    ? LIFECYCLE_TRANSITIONS[status][action] : ''
-}
-
-function hasPendingMaintenance(row) {
-  if (!row.MASTER_APPROVAL_REQUEST_ID) return false
-  const approval = String(row.MASTER_APPROVAL_STATUS)
-  return approval === '0' || (approval === '1' && ['0', '1'].includes(String(row.MASTER_EXECUTE_STATUS)))
-}
+import { submitMasterChangeMaintenance, validateMasterChangeMaintenance } from '@/api/master/change/request'
+import { hasPendingMaintenance, lifecycleTarget } from '@/views/master/data/utils/maintenanceLifecycle'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -90,8 +80,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue', 'saved'])
 const { proxy } = getCurrentInstance()
-const { master_change_type } = useDict('master_change_type')
+const { master_change_type, master_data_status } = proxy.useDict('master_change_type', 'master_data_status')
 const row = ref({})
+const applyReasonLimit = 256
 const form = reactive({ applyReason: '' })
 const formRef = ref(null)
 const dialogContainer = ref(null)
@@ -100,9 +91,14 @@ const saving = ref(false)
 let requestSerial = 0
 const currentStatus = computed(() => String(row.value.STATUS || ''))
 const recordNo = computed(() => String(row.value.ID || props.recordId || ''))
-const targetStatus = computed(() => hasPendingMaintenance(row.value) ? '' : getLifecycleTarget(currentStatus.value, props.action))
+const targetStatus = computed(() => hasPendingMaintenance(row.value) ? '' : lifecycleTarget(currentStatus.value, props.action))
 const actionLabel = computed(() => proxy.selectDictLabel(master_change_type.value || [], props.action) || '状态变更')
-const rules = { applyReason: [{ required: true, whitespace: true, message: '请输入申请原因', trigger: 'blur' }] }
+const rules = {
+  applyReason: [
+    { required: true, whitespace: true, message: '请输入申请原因', trigger: 'blur' },
+    { max: applyReasonLimit, message: `申请原因不能超过${applyReasonLimit}字`, trigger: 'blur' }
+  ]
+}
 
 function payload() {
   return { mode: props.action, recordId: String(props.recordId), parentId: null,
@@ -111,14 +107,22 @@ function payload() {
 
 async function save() {
   if (saving.value || loading.value || !targetStatus.value) return
+  const serial = requestSerial
   saving.value = true
   try {
     const valid = await formRef.value.validate().catch(() => false)
-    if (!valid) return
-    await submitMasterChangeMaintenance(props.instanceId, payload())
+    if (!valid || serial !== requestSerial) return
+    const request = payload()
+    const { data: validation } = await validateMasterChangeMaintenance(props.instanceId, request)
+    if (serial !== requestSerial) return
+    if (!validation?.valid) {
+      proxy.$modal.msgWarning(Object.values(validation?.errors || {})[0] || '状态申请校验未通过')
+      return
+    }
+    await submitMasterChangeMaintenance(props.instanceId, request)
     proxy.$modal.msgSuccess('提交成功')
     emit('saved')
-    close()
+    if (serial === requestSerial) close()
   } catch {
     // 保留当前输入，供用户修正后重试。
   } finally {

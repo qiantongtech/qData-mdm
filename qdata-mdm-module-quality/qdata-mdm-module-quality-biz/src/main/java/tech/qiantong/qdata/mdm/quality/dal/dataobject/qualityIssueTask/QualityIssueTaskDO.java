@@ -72,8 +72,11 @@ public class QualityIssueTaskDO extends BaseEntity {
     /** 整改负责人用户 ID */
     private Long assigneeId;
 
-    /** 整改任务状态：1待审批、2审批中、3已完成、4已取消、5处理中。 */
+    /** 整改任务状态：1待审批、2审批中、3已完成、4已取消、5处理中、6已驳回。 */
     private String status;
+
+    /** 当前在审流程。审批结束或撤回时清空，历史快照按流程单独保留。 */
+    private String processInstanceId;
 
     /** 整改说明 */
     private String requirement;

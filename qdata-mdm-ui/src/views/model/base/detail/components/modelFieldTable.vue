@@ -24,15 +24,19 @@
 
 <template>
   <!-- 普通、关联、分类和系统字段共用表格；关联类字段额外展示引用信息。 -->
-  <qt-wrap :columns="tableStore.columns" :table-ref="tableRef" :config="tableStore.config">
+  <qt-wrap :columns="tableStore.columns" :config="tableStore.config"
+           :table-ref="approvalTitle ? refreshApproval : tableRef"
+           :class="{'app-container m0': approvalTitle}"
+  >
     <template #actions-data>
-      <guide-tip-panel
-          type="plain"
-          title="查看当前模型定义相关的字段信息。"
+      <h3 v-if="approvalTitle" class="h2-titles m0">{{ approvalTitle }}</h3>
+      <guide-tip-panel v-else
+                       title="查看当前模型定义相关的字段信息。"
+                       type="plain"
       />
     </template>
 
-    <qt-table v-bind="tableStore" ref="tableRef">
+    <qt-table ref="tableRef" v-bind="tableStore">
       <template #dataType="{ row }">{{ formatDataType(row) }}</template>
       <template #relatedModel="{ row }">{{ row.relatedModelName || row.relatedModelId || "-" }}</template>
       <template #relatedCode="{ row }">{{ row.relatedCodeName || row.relatedCode || "-" }}</template>
@@ -68,38 +72,45 @@
   </qt-wrap>
 </template>
 
-<script setup name="ModelFieldTable">
-
-import {useDict} from "@/utils/dict";
-
+<script name="ModelFieldTable" setup>
 /**
  * @description 模型字段只读列表。
  * @prop {Array} fields 模型字段列表
  * @prop {String} category 字段分类，与新增页共用分类标识
  * @prop {Function} queryRows 重新查询当前分类字段的方法
  */
-import {computed, onMounted, reactive, ref} from "vue";
+const {proxy} = getCurrentInstance();
+import {computed, onMounted, reactive, ref, watch} from "vue";
+import {useWindowSize} from "@vueuse/core";
 
 import {Lock} from "@element-plus/icons-vue";
 
 import GuideTipPanel from "@/components/GuideTip/GuideTipPanel.vue";
 import {listType} from "@/api/model/dict/type/type";
-
-const {
-  model_field_node_rule,
-  model_field_display_mode,
-  model_field_data_type,
-  sys_yes_no
-} = useDict('model_field_node_rule', 'model_field_display_mode', 'model_field_data_type', 'sys_yes_no');
-const nodeRuleLabel = value => model_field_node_rule.value.find(item => item.value === value)?.label || '';
-const displayModeLabel = value => model_field_display_mode.value.find(item => item.value === value)?.label || '';
+import {sortApprovalRowsByNumber} from "@/utils/approvalTable";
 
 const props = defineProps({
   fields: {type: Array, default: () => []},
   category: {type: String, default: 'BUSINESS'},
   queryRows: {type: Function, default: null},
+  approvalTitle: {type: String, default: ''},
+  fieldDicts: {type: Object, default: null},
+  references: {type: Array, default: null},
 });
+const emit = defineEmits(['refresh']);
+const refreshApproval = {getList: () => emit('refresh')};
+const {width} = useWindowSize();
+const {
+  model_field_node_rule,
+  model_field_display_mode,
+  model_field_data_type,
+  sys_yes_no
+} = props.fieldDicts || proxy.useDict('model_field_node_rule', 'model_field_display_mode', 'model_field_data_type', 'sys_yes_no');
+const nodeRuleLabel = value => model_field_node_rule.value.find(item => item.value === value)?.label || '';
+const displayModeLabel = value => model_field_display_mode.value.find(item => item.value === value)?.label || '';
+
 const tableRef = ref();
+if (props.approvalTitle) watch(() => props.fields, () => tableRef.value?.getList());
 const referenceOptions = ref([]);
 
 const showRelation = computed(() => ['RELATION', 'CLASS'].includes(props.category));
@@ -110,15 +121,34 @@ const tableStore = reactive({
   config: {
     fullContent: false,
     autoPagination: true,
+    pagination: props.approvalTitle ? {
+      params: {pageNum: 1, pageSize: 20},
+      layout: computed(() => width.value < 800 ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next, jumper'),
+      pagerCount: 5, notAutoScroll: true,
+    } : undefined,
     actions: {table: {search: false, refresh: true, columns: true}},
     table: {
-      stripe: true, rowKey: "id",
+      stripe: true, rowKey: props.approvalTitle ? "number" : "id",
     },
   },
-  columns: computed(() => [
-    {label: "编号", prop: "id", width: 60, align: "center", sortable: true},
-    {label: "字段英文名称", prop: "code", minWidth: 140, align: "left", showOverflowTooltip: {effect: "light"}},
-    {label: "字段中文名称", prop: "name", minWidth: 120, align: "left", showOverflowTooltip: {effect: "light"}},
+  // qt-wrap 直接修改列的 hide 属性，列对象也需要响应式。
+  columns: computed(() => reactive([
+    props.approvalTitle ? {label: "编号", prop: "number", width: 80, sortable: "custom"} :
+        {label: "编号", prop: "id", width: 60, align: "center", sortable: true},
+    {
+      label: props.approvalTitle ? "字段编码" : "字段英文名称",
+      prop: "code",
+      minWidth: 140,
+      align: "left",
+      showOverflowTooltip: {effect: "light"}
+    },
+    {
+      label: props.approvalTitle ? "字段名称" : "字段中文名称",
+      prop: "name",
+      minWidth: 120,
+      align: "left",
+      showOverflowTooltip: {effect: "light"}
+    },
     ...(!showRelation.value ? [
       {label: "数据类型", prop: "dataType", slot: "dataType", minWidth: 120, align: "left"},
     ] : []),
@@ -163,7 +193,7 @@ const tableStore = reactive({
     ] : []),
     ...(!showSystem.value ? [
       {
-        label: showBusiness.value ? "必填" : "是否必填",
+        label: showBusiness.value && !props.approvalTitle ? "必填" : "是否必填",
         prop: "requiredFlag",
         slot: "requiredFlag",
         minWidth: 100,
@@ -171,11 +201,21 @@ const tableStore = reactive({
       },
     ] : []),
     ...(showBusiness.value ? [
-      {label: "唯一", prop: "uniqueFlag", slot: "uniqueFlag", minWidth: 60},
-      {label: "名称字段", prop: "nameFlag", slot: "nameFlag", minWidth: 80},
+      {
+        label: props.approvalTitle ? "是否唯一" : "唯一",
+        prop: "uniqueFlag",
+        slot: "uniqueFlag",
+        minWidth: props.approvalTitle ? 95 : 60
+      },
+      {
+        label: props.approvalTitle ? "是否名称字段" : "名称字段",
+        prop: "nameFlag",
+        slot: "nameFlag",
+        minWidth: props.approvalTitle ? 120 : 80
+      },
       {
         label: "参考数据",
-        prop: "id",
+        prop: "dictTypeId",
         slot: "reference",
         minWidth: 190,
         align: "left",
@@ -187,14 +227,15 @@ const tableStore = reactive({
       {label: "展示方式", prop: "displayMode", slot: "displayMode", minWidth: 110},
     ] : []),
     ...(showSystem.value ? [
-      {label: "系统维护", slot: "systemLock", minWidth: 130},
+      {label: "系统维护", prop: "systemLock", slot: "systemLock", minWidth: 130},
       {label: "描述", prop: "description", minWidth: 240, align: "left", showOverflowTooltip: {effect: "light"}},
     ] : []),
-  ]),
+  ])),
   // 刷新时优先重新查询当前分类字段；未提供查询函数时兼容直接使用传入数据。
   func: async params => {
     if (props.queryRows) return props.queryRows(props.category, params);
-    return {data: {rows: props.fields, total: props.fields.length}};
+    const rows = props.approvalTitle ? sortApprovalRowsByNumber(props.fields, params) : props.fields;
+    return {data: {rows, total: rows.length}};
   },
   params: {},
 });
@@ -273,11 +314,13 @@ function formatDefaultValue(row) {
  */
 function formatReference(row) {
   if (row.dictTypeId == null) return "不关联";
-  return referenceOptions.value.find(item => String(item.id) === String(row.dictTypeId))?.name || "-";
+  const options = props.references || referenceOptions.value;
+  return options.find(item => String(item.id) === String(row.dictTypeId))?.name || (props.approvalTitle ? `ID：${row.dictTypeId}` : "-");
 }
 
+// 发布审批为所有字段分组统一查询引用选项，已传入选项时各表不再重复查询。
 onMounted(async () => {
-  if (props.category !== 'BUSINESS') return;
+  if (props.category !== 'BUSINESS' || props.references) return;
   try {
     const response = await listType({pageNum: 1, pageSize: -1});
     referenceOptions.value = response.data?.rows || response.data || [];

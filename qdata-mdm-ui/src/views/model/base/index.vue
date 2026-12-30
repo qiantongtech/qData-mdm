@@ -23,22 +23,22 @@
 -->
 
 <template>
-  <div ref="app-container" class="model-base-page" :class="embedded ? 'model-base-embedded' : 'app-container'">
+  <div ref="app-container" :class="embedded ? 'model-base-embedded' : 'app-container'" class="model-base-page">
 
     <guide-tip v-if="!embedded" tip-id="model/base.list"/>
     <el-container>
       <qt-tree
           v-if="!embedded"
           ref="modelTreeRef"
-          :data="modelTreeData"
           :action-loading="modelTreeLoading"
-          :use-builtin-cat-edit-dialog="false"
-          :tree-props="{ label: 'name', children: 'children' }"
-          node-key="treeKey"
+          :data="modelTreeData"
           :default-expand="false"
           :default-expanded-keys="modelTreeExpandedKeys"
-          title="模型树"
+          :tree-props="{ label: 'name', children: 'children' }"
+          :use-builtin-cat-edit-dialog="false"
+          node-key="treeKey"
           placeholder="请输入主数据域或模型目录名称"
+          title="模型树"
           @node-click="handleModelTreeClick"
           @tree-change="handleModelTreeChange"
       />
@@ -46,8 +46,8 @@
         <qt-wrap :columns="tableStore.columns" :config="tableStore.config" :table-ref="tableRef">
           <template #search>
             <qt-search-bar
-                v-bind="searchStore"
                 :params="tableStore.params"
+                v-bind="searchStore"
                 @query="handleQuery"
                 @reset="resetQuery"
             />
@@ -56,9 +56,9 @@
           <template v-if="!embedded" #actions-data>
             <el-button
                 v-hasPermi="['model:base:add']"
-                type="primary"
-                plain
                 icon="Plus"
+                plain
+                type="primary"
                 @click="handleAdd"
                 @mousedown="(e) => e.preventDefault()"
             >
@@ -66,36 +66,36 @@
             </el-button>
             <el-button
                 v-hasPermi="['model:base:remove']"
-                type="danger"
-                plain
-                icon="Delete"
-                :loading="batchAction === 'delete'"
                 :disabled="!canBatchDelete || actionBusy"
+                :loading="batchAction === 'delete'"
+                icon="Delete"
+                plain
+                type="danger"
                 @click="handleBatchDelete"
             >批量删除
             </el-button>
             <el-button
                 v-hasPermi="['model:base:edit']"
-                type="primary"
-                plain
-                icon="Upload"
                 :disabled="!canBatchPublish || actionBusy"
+                icon="Upload"
+                plain
+                type="primary"
                 @click="handleBatchPublish"
             >批量发布
             </el-button>
             <el-button
                 v-hasPermi="['model:base:edit']"
-                type="danger"
-                plain
-                icon="Remove"
-                :loading="batchAction === 'disable'"
                 :disabled="!canBatchDisable || actionBusy"
+                :loading="batchAction === 'disable'"
+                icon="Remove"
+                plain
+                type="danger"
                 @click="handleBatchDisable"
             >批量停用
             </el-button>
           </template>
 
-          <qt-table v-bind="tableStore" ref="tableRef">
+          <qt-table ref="tableRef" v-bind="tableStore">
             <template #modelInfo="{ row }">
               <!-- 标题自己处理省略号，悬浮全文交给本列的 showOverflowTooltip，避免出现两层提示。 -->
               <div class="qt-table-info model-info">
@@ -111,9 +111,9 @@
                   >{{ row.name ? `${row.name} (${row.code})` : '-' }}</span>
                   <dict-tag :options="model_type" :value="row.type" size="small" type="primary"/>
                   <dict-tag
-                      class="ml4 pointer"
                       :options="getVersionTagOptions(row)"
                       :value="row.version?.status"
+                      class="ml4 pointer"
                       size="small"
                       @click="handleDetail(row, 'versions')"
                   />
@@ -124,16 +124,19 @@
             <template #responsiblePerson="{ row }">
               <!-- 这里只保存用户 ID，姓名和电话统一从公共用户列表取，列表每行不单独请求。 -->
               <div class="flex-column overflow-hidden">
-                <span class="text-ellipsis" :title="getResponsibleName(row.responsibleUserId)"
-                >{{ getResponsibleName(row.responsibleUserId) || '-' }}</span>
-                <span v-if="getResponsiblePhone(row.responsibleUserId)" class="desc-text"
-                >{{ getResponsiblePhone(row.responsibleUserId) }}</span>
+                <span :title="getResponsibleName(row.responsibleUserId)"
+                      class="text-ellipsis"
+>{{ getResponsibleName(row.responsibleUserId) || '-' }}</span>
+                <span v-if="getResponsiblePhone(row.responsibleUserId)"
+                      class="desc-text"
+>{{ getResponsiblePhone(row.responsibleUserId) }}</span>
               </div>
             </template>
             <template #creator="{ row }">
               <div class="flex-column overflow-hidden">
-                <span class="text-ellipsis" :title="row.createBy || getResponsibleName(row.creatorId)"
-                >{{ row.createBy || getResponsibleName(row.creatorId) || '-' }}</span>
+                <span :title="row.createBy || getResponsibleName(row.creatorId)"
+                      class="text-ellipsis"
+>{{ row.createBy || getResponsibleName(row.creatorId) || '-' }}</span>
                 <span v-if="getResponsiblePhone(row.creatorId)" class="desc-text">{{
                     getResponsiblePhone(row.creatorId)
                   }}</span>
@@ -144,12 +147,12 @@
               <div v-if="row.projectName || row.layers?.length" class="flex-column flex-column-gap">
                 <div class="qt-table-info__main">
                   <img :src="getProjectIcon(row.projectIcon)" alt=""/>
-                  <span class="text-ellipsis" :title="row.projectName || ''">{{ row.projectName || '-' }}</span>
+                  <span :title="row.projectName || ''" class="text-ellipsis">{{ row.projectName || '-' }}</span>
                 </div>
                 <div v-if="row.layers?.length" class="text-ellipsis flex-center">
-                  <dict-tag size="small"
+                  <dict-tag :value="row.layers[row.layers.length - 1].name"
+                            size="small"
                             type="primary"
-                            :value="row.layers[row.layers.length - 1].name"
                   />
                 </div>
               </div>
@@ -166,10 +169,10 @@
                       { tab: 'subModels', label: getSubModelCount(row) > 0 ? '子模型' + getSubModelCount(row) : '无子模型' },
                     ]"
                     :key="structure.tab"
+                    :items="[structure.label]"
+                    :max-count="1"
                     class="pointer"
                     type="none"
-                    :max-count="1"
-                    :items="[structure.label]"
                     @click="handleDetail(row, structure.tab)"
                 />
               </el-space>
@@ -185,34 +188,34 @@
             <template #action="{ row }">
               <el-button
                   v-hasPermi="['model:base:query']"
+                  icon="view"
                   link
                   type="primary"
-                  icon="view"
                   @click="handleDetail(row)"
               >详情
               </el-button>
               <el-button
                   v-hasPermi="['model:base:edit']"
+                  :disabled="actionBusy || !canEdit(row)"
+                  icon="Edit"
                   link
                   type="primary"
-                  icon="Edit"
-                  :disabled="Number(row.version?.status) === 3 || !(row.version?.status === 1 || row.version?.status === 2 || row.version?.status === 0)"
-                  @click="handleRevision(row)"
+                  @click="handleUpdate(row)"
               >修改
               </el-button>
               <el-popover
-                  placement="bottom"
-                  :width="100"
-                  trigger="click"
-                  popper-class="table-action-popover handle-popover"
                   :disabled="row.version?.status === 3"
+                  :width="100"
+                  placement="bottom"
+                  popper-class="table-action-popover handle-popover"
+                  trigger="click"
               >
                 <template #reference>
                   <el-button
+                      :disabled="row.version?.status === 3"
+                      icon="ArrowDown"
                       link
                       type="primary"
-                      icon="ArrowDown"
-                      :disabled="row.version?.status === 3"
                   >
                     更多
                   </el-button>
@@ -227,27 +230,27 @@
                   <el-button
                       v-hasPermi="['model:base:edit']"
                       :disabled="!canPublish(row) || actionBusy"
+                      icon="Upload"
                       link
                       type="primary"
-                      icon="Upload"
                       @click="handlePublish(row)"
                   >
-                    {{ row.version?.status === 0 ? '发布模型' : '版本发布' }}
+                    {{ String(row.version?.status) === '0' ? '发布模型' : '版本发布' }}
                   </el-button>
                   <el-button
                       v-hasPermi="['model:base:edit']"
+                      icon="RefreshLeft"
                       link
                       type="primary"
-                      icon="RefreshLeft"
                       @click="handleDetail(row, 'versions')"
                   >
                     版本管理
                   </el-button>
                   <el-button
                       v-hasPermi="['model:base:edit']"
+                      icon="Clock"
                       link
                       type="primary"
-                      icon="Clock"
                       @click="handleDetail(row, 'history')"
                   >
                     发布历史
@@ -255,9 +258,9 @@
                   <el-button
                       v-hasPermi="['model:base:edit']"
                       :disabled="!canDisable(row) || actionBusy"
+                      icon="Remove"
                       link
                       type="danger"
-                      icon="Remove"
                       @click="handleDisable(row)"
                   >
                     停用模型
@@ -265,9 +268,9 @@
                   <el-button
                       v-hasPermi="['model:base:remove']"
                       :disabled="!canDelete(row) || actionBusy"
+                      icon="CloseBold"
                       link
                       type="danger"
-                      icon="CloseBold"
                       @click="handleDelete(row)"
                   >删除草稿
                   </el-button>
@@ -282,22 +285,22 @@
     <!-- 发布主数据模型对话框 -->
     <el-dialog
         v-model="publishDialog.visible"
-        :title="publishDialog.batch ? '批量发布主数据模型' : '发布主数据模型'"
-        width="800px"
-        append-to-body
-        draggable
-        destroy-on-close
-        class="model-publish-dialog"
+        :append-to="$refs['app-container']"
         :close-on-click-modal="!publishDialog.submitting"
         :close-on-press-escape="!publishDialog.submitting"
         :show-close="!publishDialog.submitting"
-        :append-to="$refs['app-container']"
+        :title="publishDialog.batch ? '批量发布主数据模型' : '发布主数据模型'"
+        append-to-body
+        class="model-publish-dialog"
+        destroy-on-close
+        draggable
+        width="800px"
         @closed="resetPublishDialog"
     >
       <guide-tip-panel
-          title="发布前提：模型校验通过，并满足平台已有审核能力要求。若新版本发布失败，当前正式版本和正式物理结构保持不变。"
-          type="primary"
           allow-wrap
+          title="每个模型单独提交发布审批。审批通过后执行发布，实际结果请在发布历史中查看。"
+          type="primary"
       />
 
       <el-form
@@ -305,28 +308,28 @@
           v-loading="publishDialog.loading"
           :model="publishDialog.form"
           :rules="publishRules"
-          @submit.prevent
           class="mt15"
+          @submit.prevent
       >
         <qt-form-item
-            label="数据连接名称"
-            prop="datasourceId"
             :tip="{
             content: publishDialog.datasourceLocked ? '已成功发布，固定使用首次发布的数据连接，不支持更换' : '请选择业务数据库，批量发布的模型共用此连接',
           }"
+            label="数据连接名称"
+            prop="datasourceId"
         >
           <el-input
               v-if="publishDialog.datasourceLocked"
               :model-value="publishDialog.form.datasourceName"
-              placeholder="正在读取已发布的数据连接"
               disabled
+              placeholder="正在读取已发布的数据连接"
           />
           <datasource-list
               v-else
               v-model="publishDialog.form.datasourceId"
               :disabled="publishDialog.loading || publishDialog.submitting"
-              placeholder="请选择数据连接名称"
               flag="modelMaterialization"
+              placeholder="请选择数据连接名称"
               @change="handleDatasourceChange"
           />
         </qt-form-item>
@@ -336,12 +339,12 @@
         <div class="dialog-footer">
           <el-button :disabled="publishDialog.submitting" @click="publishDialog.visible = false">取消</el-button>
           <el-button
-              type="primary"
-              :loading="publishDialog.submitting"
               :disabled="publishDialog.loading"
+              :loading="publishDialog.submitting"
+              type="primary"
               @click="submitPublish"
           >
-            确定
+            提交审批
           </el-button>
         </div>
       </template>
@@ -350,13 +353,13 @@
     <!-- 主数据模型基本信息详情对话框 -->
     <el-dialog
         v-model="openDetail"
-        :title="title"
-        width="800px"
         :append-to="$refs['app-container']"
+        :title="title"
         draggable
+        width="800px"
     >
       <template #header>
-        <span role="heading" aria-level="2" class="el-dialog__title">
+        <span aria-level="2" class="el-dialog__title" role="heading">
           {{ title }}
         </span>
       </template>
@@ -429,22 +432,19 @@
   </div>
 </template>
 
-<script setup name="ModelBase">
-
-import {useDict} from "@/utils/dict";
-
+<script name="ModelBase" setup>
 /** @description 主数据模型列表，负责查询、版本操作与发布。 */
 import {getModelIcon, getProjectIcon} from "@/utils/imageUrl";
 import {useUserDirectory} from '@/store/system/userDirectory';
 import {
-  listBase,
-  publishBase,
-  disableBase,
-  delBase,
-  batchPublishBase,
-  batchDisableBase,
   batchDeleteBase,
-  getPublishedModelMaterialization
+  batchDisableBase,
+  batchPublishBase,
+  delBase,
+  disableBase,
+  getPublishedModelMaterialization,
+  listBase,
+  publishBase
 } from "@/api/model/base/base";
 import {getDaDatasource} from "@/api/ingest/datasource/dataSource";
 import QtTree from "@/components/QtTree/index.vue";
@@ -456,7 +456,8 @@ import GuideTipPanel from "@/components/GuideTip/GuideTipPanel.vue";
 
 const {responsibleUserList, getResponsibleName, getResponsiblePhone} = useUserDirectory();
 
-const {model_type, model_status} = useDict('model_type', 'model_status');
+const {proxy} = getCurrentInstance();
+const {model_type, model_status} = proxy.useDict('model_type', 'model_status');
 
 /** 沿用状态字典的标签样式，展示文字使用发布版本号。 */
 function getVersionTagOptions(row) {
@@ -466,7 +467,6 @@ function getVersionTagOptions(row) {
   }));
 }
 
-const {proxy} = getCurrentInstance();
 const props = defineProps({
   embedded: {type: Boolean, default: false},
   search: {type: Boolean, default: false},
@@ -497,9 +497,10 @@ const publishDialog = reactive({
 });
 
 // 单条和批量操作使用同一套状态判断，选中项必须全部符合条件才开放批量按钮。
-const canDelete = row => row?.version?.status === 0;
-const canPublish = row => [0, 2].includes(row?.version?.status);
-const canDisable = row => row?.version?.status === 1;
+const canDelete = row => String(row?.version?.status) === '0';
+const canPublish = row => ['0', '2'].includes(String(row?.version?.status));
+const canDisable = row => String(row?.version?.status) === '1';
+const canEdit = row => canPublish(row) || canDisable(row);
 const canBatchDelete = computed(() => selectedRows.value.length > 0 && selectedRows.value.every(canDelete));
 const canBatchPublish = computed(() => selectedRows.value.length > 0 && selectedRows.value.every(canPublish));
 const canBatchDisable = computed(() => selectedRows.value.length > 0 && selectedRows.value.every(canDisable));
@@ -801,20 +802,12 @@ function handleAdd() {
 
 /** 修改按钮操作 */
 function handleUpdate(row) {
+  if (!canEdit(row) || actionBusy.value) return;
   // 携带模型 ID 进入同一向导，由向导根据 ID 加载修改数据。
   proxy.$router.push({
     path: "/model/base/edit",
     query: {id: row?.id || ids.value},
   });
-}
-
-/** 发起模型修改；修改中的模型直接进入继续修改页面。 */
-function handleRevision(row) {
-  if (row?.version?.status === 0 || row?.version?.status === 2) {
-    handleUpdate(row);
-    return;
-  }
-  handleUpdate(row);
 }
 
 /** 记录完整选中行，批量按钮需要检查每个模型的版本状态。 */
@@ -930,7 +923,8 @@ async function submitPublish() {
     } else {
       await publishBase(items[0].row.id, publishData);
     }
-    showActionResult("发布", items.length, failed);
+    showActionResult("提交发布审批", items.length, failed);
+    // 批量提交部分失败时只保留失败项，重试不能为已成功的模型重复发起审批。
     if (failed.length) {
       publishDialog.items = failed.map(result => result.item);
       publishDialog.datasourceLocked = publishDialog.items.some(item => item.row.publishedInstanceId);
@@ -957,14 +951,15 @@ async function confirmModelActions(rows, action, batch = false) {
   const deleting = action === "delete";
   const allowed = deleting ? canDelete : canDisable;
   if (actionBusy.value || !rows.length || !rows.every(allowed)) return;
-  const label = deleting ? "删除" : "停用";
+  const label = deleting ? "删除" : "提交停用审批";
   batchAction.value = action;
   try {
     // 在确认前固定本次选中项，等待确认期间重新勾选不会改变操作范围。
     try {
-      await proxy.$modal.confirm(rows.length === 1
-          ? (deleting ? `是否确认删除主数据模型编号为"${rows[0].id}"的数据项？` : "确认停用该模型吗？")
-          : `确认${label}选中的${rows.length}个模型吗？`);
+      const target = rows.length === 1 ? '该模型' : `选中的${rows.length}个模型`;
+      await proxy.$modal.confirm(deleting
+          ? (rows.length === 1 ? `是否确认删除主数据模型编号为"${rows[0].id}"的数据项？` : `确认删除${target}吗？`)
+          : `确认对${target}提交停用审批吗？审批通过后模型将被封存。`);
     } catch {
       return;
     }
@@ -1013,7 +1008,7 @@ function handleDetail(row, tab) {
 
 </script>
 
-<style scoped lang="scss">
+<style lang="scss" scoped>
 .text-muted {
   color: color-mix(in srgb, var(--qt-text-secondary) 60%, var(--qt-surface-background));
 }

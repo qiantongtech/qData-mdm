@@ -25,6 +25,7 @@
 package tech.qiantong.qdata.mdm.model.controller.admin.base;
 
 import cn.hutool.core.date.DateUtil;
+import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -36,11 +37,11 @@ import tech.qiantong.qdata.mdm.common.core.domain.CommonResult;
 import tech.qiantong.qdata.mdm.common.core.page.PageParam;
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
 import tech.qiantong.qdata.mdm.common.enums.BusinessType;
-import tech.qiantong.qdata.mdm.common.exception.ServiceException;
 import tech.qiantong.qdata.mdm.common.utils.object.BeanUtils;
 import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.*;
 import tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelBaseDO;
 import tech.qiantong.qdata.mdm.model.service.base.IModelBaseService;
+import tech.qiantong.qdata.mdm.model.approval.ModelApprovalService;
 
 import javax.annotation.Resource;
 import javax.validation.Valid;
@@ -60,6 +61,30 @@ import java.util.List;
 public class ModelBaseController extends BaseController {
     @Resource
     private IModelBaseService modelBaseService;
+
+    @Resource
+    private ModelApprovalService approvals;
+
+    /**
+     * 查询模型的历次送审摘要。列表权限不等于读取流程快照的权限。
+     */
+    @Operation(summary = "查询当前模型的审批记录")
+    @PreAuthorize("@ss.hasPermi('model:base:query')")
+    @GetMapping("/{id}/approval-records")
+    public CommonResult<List<ModelApprovalRecordRespVO>> approvalRecords(@PathVariable Long id) {
+        return CommonResult.success(approvals.records(id));
+    }
+
+    /**
+     * 按流程实例读取模型审批快照。只读查看和待办办理分别校验，不能仅凭模型 ID 获取详情。
+     */
+    @Operation(summary = "按流程任务权限查询模型审批快照")
+    @GetMapping("/{id}/approval")
+    public CommonResult<JSONObject> approvalDetail(@PathVariable Long id, @RequestParam String processInstanceId,
+                                                   @RequestParam(required = false) String taskId,
+                                                   @RequestParam(defaultValue = "false") boolean readOnly) {
+        return CommonResult.success(approvals.detail(id, processInstanceId, taskId, readOnly));
+    }
 
     @Operation(summary = "查询主数据模型基本信息列表")
     @PreAuthorize("@ss.hasPermi('model:base:list')")
@@ -120,24 +145,21 @@ public class ModelBaseController extends BaseController {
     }
 
     /**
-     * 发布接口返回操作结果，具体失败原因在发布历史中查看。
+     * 提交发布审批，返回在审版本及流程实例 ID。物化由审批通过回调执行。
      */
-    @Operation(summary = "发布主数据模型")
+    @Operation(summary = "提交主数据模型发布审批")
     @PreAuthorize("@ss.hasPermi('model:base:edit')")
     @Log(title = "主数据模型", businessType = BusinessType.UPDATE)
     @PostMapping("/{id}/publish")
     public CommonResult<ModelBasePublishRespVO> publish(@PathVariable Long id,
                                                         @Valid @RequestBody ModelBasePublishReqVO publishReqVO) {
-        Long userId = getUserId();
-        String userName = getNickName();
-        try {
-            return CommonResult.success(modelBaseService.publishModelBase(id, publishReqVO, userId, userName));
-        } catch (RuntimeException ex) {
-            throw publishResponseFailure(ex);
-        }
+        return CommonResult.success(modelBaseService.publishModelBase(id, publishReqVO, getUserId(), getNickName()));
     }
 
-    @Operation(summary = "停用模型")
+    /**
+     * 登记停用申请，提交成功时模型仍保留已发布状态。
+     */
+    @Operation(summary = "提交模型停用审批")
     @PreAuthorize("@ss.hasPermi('model:base:edit')")
     @Log(title = "主数据模型", businessType = BusinessType.UPDATE)
     @PostMapping("/{id}/disable")
@@ -145,30 +167,15 @@ public class ModelBaseController extends BaseController {
         return CommonResult.toAjax(modelBaseService.disableModelBase(id, getUserId(), getNickName()));
     }
 
+    /**
+     * 批量提交发布审批；返回各模型的送审结果，不代表已发布成功。
+     */
     @Operation(summary = "批量发布主数据模型")
     @PreAuthorize("@ss.hasPermi('model:base:edit')")
     @Log(title = "批量发布主数据模型", businessType = BusinessType.UPDATE)
     @PostMapping("/batch/publish")
     public CommonResult<ModelBaseBatchRespVO> batchPublish(@Valid @RequestBody ModelBaseBatchPublishReqVO request) {
-        Long userId = getUserId();
-        String userName = getNickName();
-        try {
-            return CommonResult.success(modelBaseService.batchPublishModelBase(request, userId, userName));
-        } catch (RuntimeException ex) {
-            throw publishResponseFailure(ex);
-        }
-    }
-
-    private ServiceException publishResponseFailure(RuntimeException cause) {
-        ServiceException failure;
-        if (cause instanceof ServiceException) {
-            ServiceException serviceException = (ServiceException) cause;
-            failure = new ServiceException("发布失败", serviceException.getCode(), serviceException.getErrorData());
-        } else {
-            failure = new ServiceException("发布失败");
-        }
-        failure.initCause(cause);
-        return failure;
+        return CommonResult.success(modelBaseService.batchPublishModelBase(request, getUserId(), getNickName()));
     }
 
     @Operation(summary = "批量停用主数据模型")

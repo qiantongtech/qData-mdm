@@ -33,6 +33,7 @@ import tech.qiantong.qdata.mdm.master.change.dto.MasterChangeRequestSubmitReqDTO
 import tech.qiantong.qdata.mdm.master.change.dto.MasterChangeRequestSubmitRespDTO;
 import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeRequestSaveReqVO;
 import tech.qiantong.qdata.mdm.master.service.change.IMasterChangeRequestService;
+import tech.qiantong.qdata.mdm.master.service.change.maintenance.MasterMaintenanceValidator;
 import tech.qiantong.qdata.mdm.master.service.change.service.MasterChangeRequestApi;
 import tech.qiantong.qdata.mdm.system.service.ISysUserService;
 
@@ -48,6 +49,13 @@ import java.util.Objects;
 public class MasterChangeRequestApiImpl implements MasterChangeRequestApi {
     private final IMasterChangeRequestService requestService;
     private final ISysUserService userService;
+
+    private final MasterMaintenanceValidator maintenanceValidator;
+
+    @Override
+    public Map<String, String> validateCreateValues(Long instanceId, Map<String, String> values) {
+        return maintenanceValidator.validateCreateValues(instanceId, normalizeValues(values));
+    }
 
     @Override
     public MasterChangeRequestSubmitRespDTO submit(MasterChangeRequestSubmitReqDTO request) {

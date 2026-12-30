@@ -24,6 +24,9 @@
 
 import request from '@/utils/request'
 
+export const MASTER_MAINTENANCE_DRAFT_STATUS = '5'
+export const MASTER_CHANGE_REASON_MAX_LENGTH = 256
+
 // 查询当前发布实例的主、子模型维护表单配置
 export function getMaintenanceFormConfig(instanceId, query) {
   return request({
@@ -33,7 +36,7 @@ export function getMaintenanceFormConfig(instanceId, query) {
   })
 }
 
-// 查询当前登录人已经提交的正式主数据申请
+// 查询当前登录人的主数据申请及草稿
 export function listMasterChangeRequests(query) {
   return request({
     url: '/master/change/request/list',
@@ -50,11 +53,19 @@ export function listMasterChangeRequestModels() {
   })
 }
 
-// 查询当前登录人的一条正式申请及其明细
+// 查询当前登录人的一条申请及其明细
 export function getMasterChangeRequestDetail(requestId) {
   return request({
     url: `/master/change/request/${requestId}`,
     method: 'get'
+  })
+}
+
+export function getMasterApprovalDetail(requestId, params) {
+  return request({
+    url: `/master/change/request/${requestId}/approval-detail`,
+    method: 'get',
+    params
   })
 }
 
@@ -80,6 +91,21 @@ export function validateMasterChangeMaintenance(instanceId, data) {
     url: `/master/change/request/maintenance/validate/${instanceId}`,
     method: 'post',
     data
+  })
+}
+
+export function saveMasterMaintenanceDraft(instanceId, data) {
+  return request({
+    url: `/master/change/request/maintenance/draft/${instanceId}`,
+    method: 'post',
+    data
+  })
+}
+
+export function submitMasterMaintenanceDraft(requestId) {
+  return request({
+    url: `/master/change/request/${requestId}/submit`,
+    method: 'post'
   })
 }
 

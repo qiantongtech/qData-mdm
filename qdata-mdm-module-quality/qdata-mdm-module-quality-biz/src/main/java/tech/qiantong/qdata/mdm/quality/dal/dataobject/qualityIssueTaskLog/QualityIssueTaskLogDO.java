@@ -92,6 +92,9 @@ public class QualityIssueTaskLogDO extends BaseEntity {
     /** 整改说明 */
     private String description;
 
+    /** 整改操作类型。 */
+    private String operationType;
+
     /** 是否有效；0：无效，1：有效 */
     private Boolean validFlag;
 
