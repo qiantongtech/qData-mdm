@@ -40,6 +40,11 @@
     </description>
 
     <dependencies>
+        <dependency>
+            <groupId>tech.qiantong</groupId>
+            <artifactId>qdata-mdm-module-flow-api</artifactId>
+            <version>${qdata-mdm.version}</version>
+        </dependency>
 
         <!-- system-api模块 -->
         <dependency>

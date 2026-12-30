@@ -30,19 +30,19 @@
 
 <template>
   <div ref="app-container" class="app-container">
-    <guide-tip v-if="!detailVisible" tip-id="merge/manage.list" />
+    <guide-tip v-if="!detailVisible" tip-id="merge/manage.list"/>
     <div v-if="detailVisible && detailLoading && !detail" v-loading="true" class="merge-detail-loading"></div>
     <el-container v-else-if="!detailVisible">
       <qt-tree
-        ref="modelTreeRef"
-        :data="modelTreeData"
-        :action-loading="modelTreeLoading"
-        :use-builtin-cat-edit-dialog="false"
-        :editable="false"
-        node-key="treeKey"
-        title="主数据模型"
-        placeholder="搜索名称或编码"
-        @node-click="handleModelTreeClick"
+          ref="modelTreeRef"
+          :data="modelTreeData"
+          :action-loading="modelTreeLoading"
+          :use-builtin-cat-edit-dialog="false"
+          :editable="false"
+          node-key="treeKey"
+          title="主数据模型"
+          placeholder="搜索名称或编码"
+          @node-click="handleModelTreeClick"
       />
       <el-main class="main-content merge-list-main">
         <qt-wrap :columns="tableStore.columns" :tableRef="tableRef">
@@ -60,57 +60,65 @@
                 @reset="resetQuery"
             />
           </template>
-          <qt-table ref="tableRef" v-bind="tableStore" :columns="tableStore.columns.map(column => column.slot && column.prop ? { ...column, property: column.prop, prop: undefined } : column)" class="merge-manage-table">
+          <qt-table ref="tableRef" v-bind="tableStore"
+                    :columns="tableStore.columns.map(column => column.slot && column.prop ? { ...column, property: column.prop, prop: undefined } : column)"
+                    class="merge-manage-table"
+          >
             <template #taskInfoTitle="{ row }">
               <el-link
-                v-if="getDisplayTitle(row.taskName) && $auth.hasPermi('merge:manage:query')"
-                type="primary" :underline="false"
-                role="link" tabindex="0"
-                class="qt-detail-link text-ellipsis"
-                :title="String(row.taskName)"
-                @click.stop="openReadonlyDetail(row)"
-                @keydown.enter.stop.prevent="openReadonlyDetail(row)"
-                @keydown.space.stop.prevent="openReadonlyDetail(row)"
-              >{{ row.taskName }}</el-link>
-              <span v-else class="qt-detail-link text-ellipsis" :title="getDisplayTitle(row.taskName)">{{ getDisplayTitle(row.taskName) ?? '-' }}</span>
+                  v-if="getDisplayTitle(row.taskName) && $auth.hasPermi('merge:manage:query')"
+                  type="primary" :underline="false"
+                  role="link" tabindex="0"
+                  class="qt-detail-link text-ellipsis"
+                  :title="String(row.taskName)"
+                  @click.stop="openReadonlyDetail(row)"
+                  @keydown.enter.stop.prevent="openReadonlyDetail(row)"
+                  @keydown.space.stop.prevent="openReadonlyDetail(row)"
+              >{{ row.taskName }}
+              </el-link>
+              <span v-else class="qt-detail-link text-ellipsis"
+                    :title="getDisplayTitle(row.taskName)"
+              >{{ getDisplayTitle(row.taskName) ?? '-' }}</span>
             </template>
             <template #modelInfo="{ row }">
               <div class="qt-table-info model-info">
                 <div class="qt-table-info__main">
                   <img :src="getModelIcon({ icon: row.modelIcon, type: row.modelType })" alt="" class="info-icon"/>
                   <span
-                    class="info-title model-info-title text-ellipsis"
-                    :title="formatModelTitle(row)"
-                    :role="row.modelId != null ? 'link' : undefined"
-                    :tabindex="row.modelId != null ? 0 : undefined"
-                    @click="openModelDetail(row)"
-                    @keydown.enter="openModelDetail(row)"
-                    @keydown.space.prevent="openModelDetail(row)"
+                      class="info-title model-info-title text-ellipsis"
+                      :title="formatModelTitle(row)"
+                      :role="row.modelId != null ? 'link' : undefined"
+                      :tabindex="row.modelId != null ? 0 : undefined"
+                      @click="openModelDetail(row)"
+                      @keydown.enter="openModelDetail(row)"
+                      @keydown.space.prevent="openModelDetail(row)"
                   >{{ row.modelName || row.modelCode || '-' }}</span>
                   <dict-tag
-                    v-if="row.modelType"
-                    :options="MODEL_TYPE_OPTIONS"
-                    :value="row.modelType"
-                    size="small"
-                    type="primary"
+                      v-if="row.modelType"
+                      :options="MODEL_TYPE_OPTIONS"
+                      :value="row.modelType"
+                      size="small"
+                      type="primary"
                   />
                   <dict-tag
-                    v-if="row.modelVersionNo"
-                    class="ml4"
-                    :class="{ pointer: row.modelId != null }"
-                    :options="getVersionTagOptions(row)"
-                    :value="row.modelVersionStatus ?? row.modelVersionNo"
-                    size="small"
-                    type="info"
-                    :role="row.modelId != null ? 'link' : undefined"
-                    :tabindex="row.modelId != null ? 0 : undefined"
-                    @click="openModelDetail(row, 'versions')"
-                    @keydown.enter="openModelDetail(row, 'versions')"
-                    @keydown.space.prevent="openModelDetail(row, 'versions')"
+                      v-if="row.modelVersionNo"
+                      class="ml4"
+                      :class="{ pointer: row.modelId != null }"
+                      :options="getVersionTagOptions(row)"
+                      :value="row.modelVersionStatus ?? row.modelVersionNo"
+                      size="small"
+                      type="info"
+                      :role="row.modelId != null ? 'link' : undefined"
+                      :tabindex="row.modelId != null ? 0 : undefined"
+                      @click="openModelDetail(row, 'versions')"
+                      @keydown.enter="openModelDetail(row, 'versions')"
+                      @keydown.space.prevent="openModelDetail(row, 'versions')"
                   />
                 </div>
                 <div class="qt-table-info__main desc-text" :title="getModelLocation(row).locationLabel">
-                  <img v-if="getModelLocation(row).locationLabel" :src="getProjectIcon(getModelLocation(row).projectIcon)" alt="" class="info-icon" />
+                  <img v-if="getModelLocation(row).locationLabel"
+                       :src="getProjectIcon(getModelLocation(row).projectIcon)" alt="" class="info-icon"
+/>
                   <span class="text-ellipsis">{{ getModelLocation(row).locationLabel || '-' }}</span>
                 </div>
               </div>
@@ -146,7 +154,7 @@
                     class="merge-operation-button"
                 >
                   <template #icon>
-                    <svg-icon :icon-class="isReprocessRow(row) ? 'manage-reprocess' : 'manage-start-processing'" />
+                    <svg-icon :icon-class="isReprocessRow(row) ? 'manage-reprocess' : 'manage-start-processing'"/>
                   </template>
                   {{ isReprocessRow(row) ? '重新处理' : '开始处理' }}
                 </el-button>
@@ -161,6 +169,7 @@
                   </template>
                   <div class="butgdlist task-action-list">
                     <el-button
+                        v-if="!isApprovingStatus(getRowStatus(row))"
                         :disabled="!['6', '7'].includes(getRowStatus(row)) || !canSubmitPending(getRowStatus(row), row.qualityStatus)"
                         v-hasPermi="['merge:manage:submit']"
                         link
@@ -169,20 +178,20 @@
                         class="merge-operation-button"
                     >
                       <template #icon>
-                        <svg-icon icon-class="manage-submit-approval" />
+                        <svg-icon icon-class="manage-submit-approval"/>
                       </template>
                       提交审批
                     </el-button>
                     <el-button
+                        v-else
                         v-hasPermi="['merge:manage:submit']"
                         link
                         type="primary"
-                        :disabled="!isApprovingStatus(getRowStatus(row))"
                         @click="handleWithdraw(row)"
                         class="merge-operation-button"
                     >
                       <template #icon>
-                        <svg-icon icon-class="manage-withdraw-approval" />
+                        <svg-icon icon-class="manage-withdraw-approval"/>
                       </template>
                       撤回审批
                     </el-button>
@@ -191,7 +200,7 @@
                         link
                         type="primary"
                         icon="View"
-                        :disabled="!isApprovingStatus(getRowStatus(row)) && !['5', '9'].includes(getRowStatus(row))"
+                        :disabled="!['4', '5', '6', '7', '8', '9'].includes(getRowStatus(row))"
                         @click="openApproval(row)"
                         class="merge-operation-button"
                     >{{ getRowStatus(row) === '9' ? '查看结果' : '查看审批' }}
@@ -222,16 +231,16 @@
                 {{ formatModelTitle(detailModelInfo) }}
               </span>
               <dict-tag
-                :options="MODEL_TYPE_OPTIONS"
-                :value="detailModelInfo.modelType"
-                size="small"
-                type="primary"
+                  :options="MODEL_TYPE_OPTIONS"
+                  :value="detailModelInfo.modelType"
+                  size="small"
+                  type="primary"
               />
               <dict-tag
-                v-if="detail.modelVersionNo"
-                :options="MODEL_STATUS_OPTIONS.map(item => ({ ...item, label: detail.modelVersionNo }))"
-                :value="detail.modelVersionStatus"
-                size="small"
+                  v-if="detail.modelVersionNo"
+                  :options="MODEL_STATUS_OPTIONS.map(item => ({ ...item, label: detail.modelVersionNo }))"
+                  :value="detail.modelVersionStatus"
+                  size="small"
               />
             </div>
           </div>
@@ -249,8 +258,8 @@
           <qt-tab-pane label="质量检测" name="quality">
             <QualityResultTab :detail="detail"/>
           </qt-tab-pane>
-          <qt-tab-pane label="审批记录" name="approval">
-            <ApprovalRecordTab :detail="detail" :active="detailActiveTab === 'approval'"/>
+          <qt-tab-pane label="审批记录" name="approval" lazy>
+            <ApprovalRecordTab v-if="detailActiveTab === 'approval'" :key="detail.id" :pending-id="detail.id"/>
           </qt-tab-pane>
         </el-tabs>
       </div>
@@ -264,6 +273,9 @@
       </div>
       <div v-loading="detailLoading" class="merge-config-card">
         <template v-if="detail">
+          <el-alert v-if="detail.flowInstanceId && String(detail.status) === '0' && detail.errorMessage"
+                    :title="detail.errorMessage" type="warning" show-icon :closable="false"
+          />
           <div v-show="wizardStep === 1" class="merge-section">
             <qt-wrap
                 :columns="sourceQtColumns"
@@ -297,17 +309,17 @@
 
           <div v-show="wizardStep === 2" class="merge-section">
             <guide-tip-panel
-              v-if="isQualityFailed"
-              type="warning"
-              allow-wrap
-              title="当前合并结果<span class='merge-tip-danger'>质量检测未通过</span>，请核对未通过项目及原因，修改不符合要求的字段后重新确认，并再次执行质量检测。"
-              class="mb15"
+                v-if="isQualityFailed"
+                type="warning"
+                allow-wrap
+                title="当前合并结果<span class='merge-tip-danger'>质量检测未通过</span>，请核对未通过项目及原因，修改不符合要求的字段后重新确认，并再次执行质量检测。"
+                class="mb15"
             />
             <guide-tip-panel
-              v-else-if="String(detail.status) === '5'"
-              type="hint"
-              allow-wrap
-              class="mb15"
+                v-else-if="String(detail.status) === '5'"
+                type="hint"
+                allow-wrap
+                class="mb15"
             >
               <template #title-append>
                 <span>审批驳回原因：<span class="merge-tip-danger">{{ approvalRejectionReason }}</span>。请结合驳回意见核对合并字段，修改并确认结果后重新执行质量检测，通过后再次提交审批。</span>
@@ -368,12 +380,12 @@
                     </el-col>
                     <el-col :span="21">
                       <el-input
-                        :model-value="row.pick === 'manual' ? row.draftValue : ''"
-                        :disabled="row.pick !== 'manual' || !row.editable || !canAdjust || isAutoGeneratedField(row)"
-                        placeholder="请输入其他值"
-                        @update:model-value="row.draftValue = $event"
-                        @focus="selectManualValue(row)"
-                        @input="syncReason(row)"
+                          :model-value="row.pick === 'manual' ? row.draftValue : ''"
+                          :disabled="row.pick !== 'manual' || !row.editable || !canAdjust || isAutoGeneratedField(row)"
+                          placeholder="请输入其他值"
+                          @update:model-value="row.draftValue = $event"
+                          @focus="selectManualValue(row)"
+                          @input="syncReason(row)"
                       />
                     </el-col>
                   </el-row>
@@ -390,22 +402,25 @@
           </div>
           <div v-show="wizardStep === 3" class="merge-section">
             <qt-wrap
-              :columns="resultFieldColumns"
-              :table-ref="resultFieldTableRef"
-              :config="{ fullContent: false, actions: { table: { search: false } } }"
+                :columns="resultFieldColumns"
+                :table-ref="resultFieldTableRef"
+                :config="{ fullContent: false, actions: { table: { search: false } } }"
             >
               <template #actions-data>
                 <div class="h2-titles merge-section-title">结果确认</div>
               </template>
               <qt-table
-                ref="resultFieldTableRef"
-                :columns="resultFieldColumns.map(column => column.slot && column.prop ? { ...column, property: column.prop, prop: undefined } : column)"
-                :config="resultFieldTableConfig"
-                :func="loadResultFields"
-                :events="resultFieldTableEvents"
+                  ref="resultFieldTableRef"
+                  :columns="resultFieldColumns.map(column => column.slot && column.prop ? { ...column, property: column.prop, prop: undefined } : column)"
+                  :config="resultFieldTableConfig"
+                  :func="loadResultFields"
+                  :events="resultFieldTableEvents"
               >
                 <template #field="{ row }">{{ row.columnName || row.fieldPath }}</template>
-                <template #finalValue="{ row }">{{ displayText(formatMergeDate(row.draftValue, row.dataType)) }}</template>
+                <template #finalValue="{ row }">{{
+                    displayText(formatMergeDate(row.draftValue, row.dataType))
+                  }}
+                </template>
                 <template #source="{ row }">{{ getFinalSourceLabel(row) }}</template>
                 <template #reason="{ row }">{{ displayText(getCurrentReason(row)) }}</template>
               </qt-table>
@@ -414,10 +429,10 @@
 
           <div v-show="wizardStep === 4" class="merge-section">
             <guide-tip-panel
-              v-if="isQualityFailed"
-              type="warning"
-              allow-wrap
-              class="mb15"
+                v-if="isQualityFailed"
+                type="warning"
+                allow-wrap
+                class="mb15"
             >
               <template #title-append>
                 <span>质量检测结果：<span class="merge-tip-danger">质量检测未通过</span>，请核对未通过的规则及原因，返回“字段合并”修改相关字段，重新确认结果后再次检测。</span>
@@ -425,38 +440,42 @@
             </guide-tip-panel>
             <!-- 质量检测通过且当前状态允许提交时，提示用户可以提交审批。 -->
             <guide-tip-panel
-              v-else-if="canSubmit"
-              type="hint"
-              allow-wrap
-              :title="isQualitySkipped
+                v-else-if="canSubmit"
+                type="hint"
+                allow-wrap
+                :title="isQualitySkipped
                 ? '当前模型无适用质量规则，可提交审批，字段约束将在提交时由权威主数据校验。'
                 : `检测结果：<span class='merge-tip-success'>质量检测已全部通过</span>，请再次核对合并结果及字段取值，确认符合业务要求后，可提交审批进入后续处理流程。`"
-              class="mb15"
+                class="mb15"
             />
             <guide-tip-panel
-              v-else-if="['5', '6', '7'].includes(String(detail.status))"
-              type="hint"
-              allow-wrap
-              title="当前可继续核对并修改合并结果，调整字段取值后请重新确认并执行质量检测，确保各项检测通过后，再次提交审批。"
-              class="mb15"
+                v-else-if="['5', '6', '7'].includes(String(detail.status))"
+                type="hint"
+                allow-wrap
+                title="当前可继续核对并修改合并结果，调整字段取值后请重新确认并执行质量检测，确保各项检测通过后，再次提交审批。"
+                class="mb15"
             />
             <guide-tip-panel
-              v-else-if="String(detail.qualityStatus) === '5'"
-              type="hint"
-              allow-wrap
-              title="合并字段已修改，<span class='merge-tip-warning'>原质量结果已失效</span>，请核对并确认最新字段取值后重新执行质量检测，以本次检测结果作为提交审批的依据。"
-              class="mb15"
+                v-else-if="String(detail.qualityStatus) === '5'"
+                type="hint"
+                allow-wrap
+                title="合并字段已修改，<span class='merge-tip-warning'>原质量结果已失效</span>，请核对并确认最新字段取值后重新执行质量检测，以本次检测结果作为提交审批的依据。"
+                class="mb15"
             />
             <div class="column-form">
               <div class="h2-titles row-full">质量与提交</div>
               <el-empty
-                v-if="String(detail.qualityStatus) === '0' && !qualityRows.length"
-                :image-size="80"
-                description="尚未执行质量检测，合并结果已确认，请点击下方执行质量检测。"
-                class="row-full"
+                  v-if="String(detail.qualityStatus) === '0' && !qualityRows.length"
+                  :image-size="80"
+                  description="尚未执行质量检测，合并结果已确认，请点击下方执行质量检测。"
+                  class="row-full"
               />
-              <el-descriptions v-if="qualityRows.length || detail.qualityMessage" :column="3" border class="merge-effective-info row-full">
-                <el-descriptions-item v-if="!qualityRows.length" label="检测说明" label-class-name="merge-effective-label" :span="3">
+              <el-descriptions v-if="qualityRows.length || detail.qualityMessage" :column="3" border
+                               class="merge-effective-info row-full"
+              >
+                <el-descriptions-item v-if="!qualityRows.length" label="检测说明"
+                                      label-class-name="merge-effective-label" :span="3"
+                >
                   {{ detail.qualityMessage }}
                 </el-descriptions-item>
                 <template v-for="(row, index) in qualityRows" :key="row.ruleName + index">
@@ -485,7 +504,7 @@
                   {{ displayText(detail.requestId) }}
                 </el-descriptions-item>
                 <el-descriptions-item label="审批说明" label-class-name="merge-effective-label" :span="3">
-                  {{ displayText(detail.errorMessage) }}
+                  {{ displayText(detail.rejectionReason || detail.errorMessage) }}
                 </el-descriptions-item>
               </el-descriptions>
             </div>
@@ -534,17 +553,10 @@
 </template>
 
 <script setup name="Manage">
-import { getDisplayTitle } from '@/utils/anivia.js'
-import { useDict } from '@/utils/dict'
+import {getDisplayTitle} from '@/utils/anivia.js'
+import {useDict} from '@/utils/dict'
 import QtTree from '@/components/QtTree/index.vue'
-import {
-  computed,
-  getCurrentInstance,
-  nextTick,
-  reactive,
-  ref,
-  watch
-} from 'vue'
+import {computed, getCurrentInstance, nextTick, reactive, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import Steps from '@/components/Steps/index.vue'
 import GuideTipPanel from '@/components/GuideTip/GuideTipPanel.vue'
@@ -558,20 +570,18 @@ import {
   getMergePending,
   listMergePending,
   qualityMergePending,
+  resubmitMergePending,
   submitMergePending,
-  withdrawMergePending,
-  resubmitMergePending
+  withdrawMergePending
 } from '@/api/merge/manage'
 
-import {getModelIcon} from '@/utils/imageUrl'
+import {getModelIcon, getProjectIcon} from '@/utils/imageUrl'
 import {MODEL_TYPE_OPTIONS} from '@/utils/model/modelType'
 import {MODEL_STATUS_OPTIONS} from '@/utils/model/modelStatus'
 import SourceRelationTags from '@/views/ingest/source/sourceRelationTags.vue'
 import {listIngestSource} from '@/api/ingest/source/source'
 
-import { getPublishedModelTree, listPublishedModels } from '@/api/model/base/base';
-
-import { getProjectIcon } from '@/utils/imageUrl';
+import {getPublishedModelTree, listPublishedModels} from '@/api/model/base/base';
 
 const ADJUSTABLE_STATUSES = new Set(['0', '1', '2', '3', '5', '6', '7'])
 
@@ -615,9 +625,11 @@ function getOptionType(options, value) {
 
 const MERGE_WIZARD_TITLES = ['来源数据', '字段合并', '结果确认', '质量与提交']
 
-const { merge_pending_query_status: PENDING_QUERY_STATUS_OPTIONS } = useDict('merge_pending_query_status')
+const {merge_pending_query_status: PENDING_QUERY_STATUS_OPTIONS} = useDict('merge_pending_query_status')
 
-const { merge_pending_status: PENDING_STATUS_OPTIONS } = useDict('merge_pending_status')
+const statusFilterOptions = computed(() => PENDING_QUERY_STATUS_OPTIONS.value.filter(item => String(item.value) !== '7'))
+
+const {merge_pending_status: PENDING_STATUS_OPTIONS} = useDict('merge_pending_status')
 
 function parseQueryNumber(value) {
   if (value === undefined || value === null || value === '') return undefined
@@ -630,13 +642,13 @@ let publishedModelsLoading
 function loadPublishedModels() {
   if (!publishedModelsLoading) {
     // 与接入任务保持一致，只从成功发布模型接口构建可选项。
-    publishedModelsLoading = listPublishedModels({ pageNum: 1, pageSize: -1 })
-      .then((res) => (res.data?.rows || res.rows || [])
-        .map((item) => ({ ...item, label: item.name, value: item.id })))
-      .catch((error) => {
-        publishedModelsLoading = undefined
-        throw error
-      })
+    publishedModelsLoading = listPublishedModels({pageNum: 1, pageSize: -1})
+        .then((res) => (res.data?.rows || res.rows || [])
+            .map((item) => ({...item, label: item.name, value: item.id})))
+        .catch((error) => {
+          publishedModelsLoading = undefined
+          throw error
+        })
   }
   return publishedModelsLoading
 }
@@ -652,10 +664,10 @@ function getSourceIcon(source) {
 
 function getSourceSystemTags(value, systems = []) {
   return [...new Set(String(value || '').split(/[,，、/|]+/).map(item => item.trim()).filter(Boolean))]
-    .map(item => {
-      const source = systems.find(system => system.code === item) || systems.find(system => system.name === item)
-      return {label: source?.name || item, value: item, elTagType: 'primary', icon: getSourceIcon(source)}
-    })
+      .map(item => {
+        const source = systems.find(system => system.code === item) || systems.find(system => system.name === item)
+        return {label: source?.name || item, value: item, elTagType: 'primary', icon: getSourceIcon(source)}
+      })
 }
 
 const props = defineProps({detailPage: {type: Boolean, default: false}})
@@ -700,8 +712,21 @@ const tableStore = reactive({
   },
   columns: [
     {label: '编号', prop: 'id', sortable: true, width: 60, minWidth: 60, align: 'center'},
-    {label: '任务信息', property: 'taskName', info: { custom: 'taskInfoTitle', desc: 'remark' }, minWidth: 240, align: 'left'},
-    {label: '主数据模型', prop: 'modelName', slot: 'modelInfo', minWidth: 260, align: 'left', showOverflowTooltip: {effect: 'light'}},
+    {
+      label: '任务信息',
+      property: 'taskName',
+      info: {custom: 'taskInfoTitle', desc: 'remark'},
+      minWidth: 240,
+      align: 'left'
+    },
+    {
+      label: '主数据模型',
+      prop: 'modelName',
+      slot: 'modelInfo',
+      minWidth: 260,
+      align: 'left',
+      showOverflowTooltip: {effect: 'light'}
+    },
     {label: '来源系统', prop: 'sourceSystems', slot: 'sourceSystems', minWidth: 280, align: 'left'},
     {label: '匹配概况', prop: 'ruleCount', slot: 'matchRules', minWidth: 300, align: 'left'},
     {label: '当前状态', prop: 'status', slot: 'status', width: 140, minWidth: 140, align: 'left'},
@@ -735,24 +760,26 @@ function normalizeModelTree(nodes = [], context = {}) {
   return nodes.map(node => {
     const projectName = node.nodeType === 'project' ? node.name : context.projectName
     const projectIcon = node.nodeType === 'project' ? node.icon : context.projectIcon
-    const layers = node.nodeType === 'layer' ? [...(context.layers || []), { name: node.name }] : (context.layers || [])
+    const layers = node.nodeType === 'layer' ? [...(context.layers || []), {name: node.name}] : (context.layers || [])
     return {
       ...node, projectName, projectIcon, layers,
       locationLabel: [projectName, layers.at(-1)?.name].filter(Boolean).join(' / '),
       treeKey: `${node.nodeType}_${node.id}`,
-      children: normalizeModelTree(node.children || [], { projectName, projectIcon, layers }),
+      children: normalizeModelTree(node.children || [], {projectName, projectIcon, layers}),
     }
   })
 }
 
 function collectTreeModels(nodes = []) {
   const models = new Map()
+
   function visit(items) {
     for (const node of items) {
       if (node.nodeType === 'model' && node.modelId != null) models.set(String(node.modelId), node)
       visit(node.children || [])
     }
   }
+
   visit(nodes)
   return [...models.values()]
 }
@@ -776,6 +803,7 @@ function resetTreeSelection() {
 }
 
 const modelsById = computed(() => new Map(collectTreeModels(modelTreeData.value).map(node => [String(node.modelId), node])))
+
 function getModelLocation(row) {
   return modelsById.value.get(String(row.modelId)) || {}
 }
@@ -783,7 +811,7 @@ function getModelLocation(row) {
 async function loadModelTree() {
   modelTreeLoading.value = true
   try {
-    const { data } = await getPublishedModelTree()
+    const {data} = await getPublishedModelTree()
     modelTreeData.value = normalizeModelTree(data || [])
     await nextTick()
     handleModelSelect(tableStore.params.modelId)
@@ -811,7 +839,7 @@ const searchStore = reactive({
         endPlaceholder: '结束日期',
       },
     },
-    {label: '处理状态', prop: 'status', component: {is: 'select', options: PENDING_QUERY_STATUS_OPTIONS}},
+    {label: '处理状态', prop: 'status', component: {is: 'select', options: statusFilterOptions}},
   ],
 })
 
@@ -894,8 +922,14 @@ const mergeFieldColumns = computed(() => {
       align: 'left',
       showOverflowTooltip: true,
     })),
-    { label: '其他值', prop: 'draftValue', slot: 'manualValue', minWidth: 220, align: 'left' },
-    ...(visibleFields.value.some(canEditReason) ? [{ label: '调整原因', prop: 'draftReason', slot: 'adjustReason', minWidth: 220, align: 'left' }] : []),
+    {label: '其他值', prop: 'draftValue', slot: 'manualValue', minWidth: 220, align: 'left'},
+    ...(visibleFields.value.some(canEditReason) ? [{
+      label: '调整原因',
+      prop: 'draftReason',
+      slot: 'adjustReason',
+      minWidth: 220,
+      align: 'left'
+    }] : []),
   ]
   const context = document.createElement('canvas').getContext('2d')
   if (context) context.font = `600 14px ${getComputedStyle(document.body).fontFamily}`
@@ -1004,7 +1038,14 @@ const sourceQtEvents = {
 }
 const sourceQtColumns = computed(() => reactive([
   {label: '编号', prop: 'sourceIndex', sortable: 'custom', width: 70, minWidth: 70, align: 'center'},
-  {label: '来源系统', prop: 'systemCode', slot: 'sourceSystem', minWidth: 160, align: 'left', showOverflowTooltip: true},
+  {
+    label: '来源系统',
+    prop: 'systemCode',
+    slot: 'sourceSystem',
+    minWidth: 160,
+    align: 'left',
+    showOverflowTooltip: true
+  },
   ...sourceBusinessColumns.value.map((column) => ({
     label: column.label,
     prop: column.key,
@@ -1042,7 +1083,14 @@ const resultFieldColumns = computed(() => reactive([
   {label: '最终值', prop: 'draftValue', slot: 'finalValue', minWidth: 260, align: 'left'},
   {label: '取值来源', prop: 'draftType', slot: 'source', minWidth: 180, align: 'left', showOverflowTooltip: true},
   ...(isReprocessMode.value || !isPendingProcessStatus(currentPendingStatus.value)
-      ? [{label: '调整原因', prop: 'draftReason', slot: 'reason', minWidth: 220, align: 'left', showOverflowTooltip: true}]
+      ? [{
+        label: '调整原因',
+        prop: 'draftReason',
+        slot: 'reason',
+        minWidth: 220,
+        align: 'left',
+        showOverflowTooltip: true
+      }]
       : []),
 ]))
 const resultFieldTableConfig = computed(() => ({
@@ -1060,7 +1108,7 @@ async function loadResultFields() {
   return {data: resultFields.value}
 }
 
-const approvalRejectionReason = computed(() => String(detail.value?.errorMessage || '').trim().replace(/[。.]+$/, '') || '未填写驳回原因')
+const approvalRejectionReason = computed(() => String(detail.value?.rejectionReason || detail.value?.errorMessage || '').trim().replace(/[。.]+$/, '') || '未填写驳回原因')
 
 /**
  * 加载模型选项并分页查询合并管理记录。
@@ -1198,7 +1246,7 @@ function getRowStatus(row) {
  * @returns {boolean} 是否满足当前业务条件。
  */
 function isApprovingStatus(status) {
-  return ['4', '8'].includes(String(status))
+  return String(status) === '4'
 }
 
 /**
@@ -1409,7 +1457,7 @@ function normalizeSourceFieldName(value) {
  */
 function getSourceColumnValue(row, column) {
   const value = column.useBusinessName ? row.businessName
-    : column.fieldPath ? row.values[column.fieldPath] : undefined
+      : column.fieldPath ? row.values[column.fieldPath] : undefined
   return formatMergeDate(value, column.dataType)
 }
 
@@ -1532,9 +1580,9 @@ function getInitialPick(row) {
   if (String(row.valueSourceType) === '5') return 'manual'
   const candidates = row.candidates || []
   const matched = candidates.find((item) => sourceVersionId
-    && String(item.sourceVersionId || '') === String(sourceVersionId)
-    && isSameFieldValue(row, item.value, value))
-    || candidates.find((item) => isSameFieldValue(row, item.value, value))
+          && String(item.sourceVersionId || '') === String(sourceVersionId)
+          && isSameFieldValue(row, item.value, value))
+      || candidates.find((item) => isSameFieldValue(row, item.value, value))
   if (matched) return getCandidateKey(matched)
   if (String(value).trim()) return 'manual'
   return ''
@@ -1603,15 +1651,15 @@ function createEditFields(fields, preferSystemRecommendation = false) {
         && !recommendedCandidate
         && !isAutoGeneratedField(field)
     const pick = recommendedCandidate
-      ? getCandidateKey(recommendedCandidate)
-      : requiresUserSelection ? '' : savedPick
+        ? getCandidateKey(recommendedCandidate)
+        : requiresUserSelection ? '' : savedPick
     const draftValue = recommendedCandidate
-      ? recommendedCandidate.value ?? ''
-      : requiresUserSelection ? '' : field.finalValue ?? ''
+        ? recommendedCandidate.value ?? ''
+        : requiresUserSelection ? '' : field.finalValue ?? ''
     // 已保存的系统推荐按值恢复基线，同值来源的位置变化不属于人工调整。
     const initialPick = recommendedCandidate && isSameFieldValue(field, draftValue, field.finalValue)
-      ? pick
-      : savedPick
+        ? pick
+        : savedPick
     const draftType = recommendedCandidate ? getSystemType(field) : field.valueSourceType
     const draftSourceVersionId = recommendedCandidate || requiresUserSelection ? null : field.sourceVersionId
     return {
@@ -1690,7 +1738,7 @@ function syncReason(row) {
  */
 function hasFieldValueChanges(row) {
   return Boolean(row.editable) && (row.pick !== row.initialPick
-    || !isSameFieldValue(row, row.draftValue, row.finalValue))
+      || !isSameFieldValue(row, row.draftValue, row.finalValue))
 }
 
 /**
@@ -1701,7 +1749,7 @@ function hasFieldValueChanges(row) {
 function hasFieldChanges(row) {
   if (!row.editable) return false
   return hasFieldValueChanges(row)
-    || (canEditReason(row) && !isSameText(getCurrentReason(row), row.adjustReason))
+      || (canEditReason(row) && !isSameText(getCurrentReason(row), row.adjustReason))
 }
 
 /**
@@ -1962,8 +2010,7 @@ async function handleSubmit() {
     acting.value = true
     await submitMergePending({pendingId: detail.value.id, reason: reason.value})
     proxy.$modal.msgSuccess('已提交审批')
-    await loadDetail(detail.value.id)
-    tableRef.value?.getList()
+    await closeDetail()
   } catch {
     // 取消或接口失败时保留当前结果。
   } finally {
@@ -2046,7 +2093,7 @@ watch(wizardStep, async (step) => {
   mergeFieldTableRef.value?.elTableRef?.doLayout()
 }, {flush: 'post'})
 
-watch(() => [route.query.id, route.query.step, route.query.view, route.query.processingMode], async ([id]) => {
+watch(() => [route.query.id, route.query.step, route.query.view, route.query.processingMode, route.query.tab], async ([id]) => {
   if (!props.detailPage || route.path !== '/merge/manage/detail') return
   if (!id) {
     await closeDetail()
@@ -2057,7 +2104,8 @@ watch(() => [route.query.id, route.query.step, route.query.view, route.query.pro
   sourcePage.pageNum = 1
   sourceIndexSort.value = null
   resultFieldIndexSort.value = null
-  detailActiveTab.value = 'result'
+  // 从历史审批详情返回时恢复审批页签，普通详情默认展示合并结果。
+  detailActiveTab.value = route.query.tab === 'approval' ? 'approval' : 'result'
   detailLoading.value = true
   try {
     if (!modelOptions.value.length) modelOptions.value = await loadPublishedModels()

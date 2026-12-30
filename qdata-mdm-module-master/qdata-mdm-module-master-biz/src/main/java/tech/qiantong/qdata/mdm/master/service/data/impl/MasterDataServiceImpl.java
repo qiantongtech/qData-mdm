@@ -25,54 +25,36 @@
 package tech.qiantong.qdata.mdm.master.service.data.impl;
 
 import cn.hutool.core.date.LocalDateTimeUtil;
-import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
-
+import org.springframework.stereotype.Service;
 import tech.qiantong.qdata.mdm.common.constant.HttpStatus;
+import tech.qiantong.qdata.mdm.common.core.domain.entity.SysUser;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
 import tech.qiantong.qdata.mdm.common.utils.DateUtils;
 import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterFieldRespDTO;
 import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterModelRespDTO;
-import tech.qiantong.qdata.mdm.master.service.data.IMasterDataMetadataService;
-import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterColumnRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterSourceSystemRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterDataPageReqVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterDataRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterDataDetailRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterTreeNodeRespVO;
+import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.*;
 import tech.qiantong.qdata.mdm.master.dal.dto.change.MasterChangeRequestItemQueryDTO;
 import tech.qiantong.qdata.mdm.master.dal.dto.data.MasterDataQueryDTO;
 import tech.qiantong.qdata.mdm.master.dal.dto.data.MasterDataTreeNodeDTO;
 import tech.qiantong.qdata.mdm.master.dal.mapper.change.MasterChangeRequestItemMapper;
 import tech.qiantong.qdata.mdm.master.dal.mapper.change.MasterChangeRequestMapper;
 import tech.qiantong.qdata.mdm.master.dal.mapper.source.MasterSourceRelMapper;
-import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataQueryRepository;
 import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataConnectionProvider.RequestContext;
 import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataConnectionProvider.TableAccess;
+import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataQueryRepository;
+import tech.qiantong.qdata.mdm.master.service.data.IMasterDataMetadataService;
 import tech.qiantong.qdata.mdm.master.service.data.IMasterDataService;
-import tech.qiantong.qdata.mdm.master.service.data.navigation.MasterClassificationNavigationService;
 import tech.qiantong.qdata.mdm.master.service.data.IMasterDataVersionService;
-import tech.qiantong.qdata.mdm.common.core.domain.entity.SysUser;
+import tech.qiantong.qdata.mdm.master.service.data.navigation.MasterClassificationNavigationService;
 import tech.qiantong.qdata.mdm.system.service.ISysUserService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.regex.Pattern;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -102,7 +84,7 @@ public class MasterDataServiceImpl implements IMasterDataService {
      * 查询主数据或子模型分页数据。
      *
      * @param instanceId 模型物化实例 ID
-     * @param req 查询参数
+     * @param req        查询参数
      * @return 当前模型版本下的分页记录及统计信息
      */
     @Override
@@ -110,7 +92,9 @@ public class MasterDataServiceImpl implements IMasterDataService {
         return queryData(instanceId, req, false);
     }
 
-    /** 按成功发布结构读取增量当前值，复用字段映射和类型转换，不经过管理列表的统计及扩展查询。 */
+    /**
+     * 按成功发布结构读取增量当前值，复用字段映射和类型转换，不经过管理列表的统计及扩展查询。
+     */
     @Override
     public List<Map<String, Object>> getSyncData(Long instanceId, Long modelId, Long modelVersionId, Date updatedAfter, String status) {
         MasterModelRespDTO model = metadataService.getModel(instanceId, modelId);
@@ -123,7 +107,7 @@ public class MasterDataServiceImpl implements IMasterDataService {
         LinkedHashSet<String> selected = selectColumns(model.getFields());
         try {
             return dataQueryRepository.selectSyncList(model.getDatasourceId(), table, model.getColumnMappings(),
-                    selected, updatedAfter, status).stream()
+                            selected, updatedAfter, status).stream()
                     .map(raw -> normalizeRecordRow(raw, selected, model.getFields(), true))
                     .collect(Collectors.toList());
         } catch (ServiceException ex) {
@@ -150,6 +134,9 @@ public class MasterDataServiceImpl implements IMasterDataService {
         }).collect(Collectors.toList());
     }
 
+    /**
+     * 按当前成功发布的结构读取普通列表或分类列表，拒绝旧版本查询和不支持的排序字段。
+     */
     private MasterDataRespVO queryData(Long instanceId, MasterDataPageReqVO req, boolean categoryList) {
         if (instanceId == null || instanceId <= 0) throw new ServiceException("模型实例ID格式无效");
         MasterModelRespDTO model = metadataService.getPublishedDefinition(instanceId, req.getModelId(), true);
@@ -197,6 +184,7 @@ public class MasterDataServiceImpl implements IMasterDataService {
                 if (!APPROVAL_STATUSES.contains(approvalStatus)) throw new ServiceException("无效的审批状态");
                 List<Long> approvalRecordIds = changeRequestItemMapper.selectLatestApprovalRecordIds(
                         model.getModelId(), approvalStatus);
+                // 来源系统和审批状态同时筛选时取交集，空交集必须保留，不能当成未设置条件。
                 if (query.getRecordIds() == null) {
                     query.setRecordIds(approvalRecordIds);
                 } else {
@@ -212,12 +200,14 @@ public class MasterDataServiceImpl implements IMasterDataService {
                 TableAccess access = context.forTable(model.getDatasourceId(), table, model.getColumnMappings());
                 fillSummary(response, model.getModelId(), access);
                 if (req.getTreeId() != null && !req.getTreeId().trim().isEmpty()) {
-                    if (!"CATEGORY".equals(model.getModelType())) throw new ServiceException("普通模型不支持分类节点筛选");
+                    if (!"CATEGORY".equals(model.getModelType()))
+                        throw new ServiceException("普通模型不支持分类节点筛选");
                     List<MasterDataTreeNodeDTO> nodes = dataQueryRepository.selectTreeNodes(access, nameCode);
                     Set<String> ids = descendantIds(nodes, req.getTreeId().trim());
                     if (ids.isEmpty()) throw new ServiceException("分类节点不存在，请刷新分类树", HttpStatus.WARN);
                     query.setCategoryIds(ids.stream().map(this::masterId).collect(Collectors.toCollection(LinkedHashSet::new)));
                 }
+                // 树形列表需要完整的父子关系，不能像普通列表一样按行截取当前页。
                 if (categoryList) {
                     selectColumns.add("CATEGORY_ID");
                     rawRows = dataQueryRepository.selectCategoryList(access, query, selectColumns, req);
@@ -248,7 +238,9 @@ public class MasterDataServiceImpl implements IMasterDataService {
         }
     }
 
-    /** 筛选后允许未命中的父节点缺席，与模型目录树表的组树规则一致。 */
+    /**
+     * 筛选后允许未命中的父节点缺席，与模型目录树表的组树规则一致。
+     */
     private void validateCategoryRows(List<Map<String, Object>> rows, MasterDataQueryDTO query) {
         Map<String, String> parents = new LinkedHashMap<>();
         for (Map<String, Object> row : rows) {
@@ -280,9 +272,9 @@ public class MasterDataServiceImpl implements IMasterDataService {
     /**
      * 查询正式主数据详情，并校验记录所属的物化实例。
      *
-     * @param instanceId 模型物化实例 ID
+     * @param instanceId   模型物化实例 ID
      * @param masterDataId 稳定主数据 ID
-     * @param modelId 当前页面的主模型ID
+     * @param modelId      当前页面的主模型ID
      * @return 主数据详情及字段定义
      */
     @Override
@@ -343,8 +335,32 @@ public class MasterDataServiceImpl implements IMasterDataService {
         }
     }
 
+    /**
+     * 在调用方的请求上下文内批量读取并规范化正式记录。保留实际返回的行，由批量校验区分缺失和重复 ID。
+     */
+    @Override
+    public List<Map<String, Object>> getRecords(RequestContext context, MasterModelRespDTO model, Set<Long> recordIds) {
+        TableAccess access = context.forTable(model.getDatasourceId(), tableName(model), model.getColumnMappings());
+        validateFields(model, access.columns());
+        LinkedHashSet<String> selected = selectColumns(model.getFields());
+        try {
+            // 保留查询返回的全部行，让批量校验能够区分记录缺失和同一 ID 命中多行。
+            return dataQueryRepository.selectRecordsByIds(access, recordIds).stream()
+                    .map(row -> normalizeRecordRow(row, selected, model.getFields(), false))
+                    .collect(Collectors.toList());
+        } catch (ServiceException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("批量查询主数据业务记录失败，instanceId={}", model.getInstanceId(), ex);
+            throw new ServiceException("主数据详情查询失败，请检查物理表");
+        }
+    }
+
+    /**
+     * 单条读取必须唯一命中；记录不存在或物理表出现重复 ID 时拒绝生成变更快照。
+     */
     private Map<String, Object> readRecord(List<Map<String, Object>> raw, Set<String> selected,
-            List<MasterFieldRespDTO> fields) {
+                                           List<MasterFieldRespDTO> fields) {
         if (raw.isEmpty()) throw new ServiceException("主数据不存在");
         if (raw.size() > 1) throw new ServiceException("主数据ID存在重复记录");
         return normalizeRecordRow(raw.get(0), selected, fields, false);
@@ -367,7 +383,9 @@ public class MasterDataServiceImpl implements IMasterDataService {
         columns.add(extension);
     }
 
-    /** 发布绑定已经包含全部启用的业务列和系统列，ID保持首列。 */
+    /**
+     * 发布绑定已经包含全部启用的业务列和系统列，ID保持首列。
+     */
     private LinkedHashSet<String> selectColumns(List<MasterFieldRespDTO> fields) {
         LinkedHashSet<String> selected = new LinkedHashSet<>();
         selected.add("ID");
@@ -375,9 +393,11 @@ public class MasterDataServiceImpl implements IMasterDataService {
         return selected;
     }
 
-    /** 共用字段值转换；同步的系统时间保留毫秒，管理页面维持原来的展示格式。 */
+    /**
+     * 共用字段值转换；同步的系统时间保留毫秒，管理页面维持原来的展示格式。
+     */
     private Map<String, Object> normalizeRecordRow(Map<String, Object> raw, Set<String> selected,
-                                            List<MasterFieldRespDTO> fields, boolean sync) {
+                                                   List<MasterFieldRespDTO> fields, boolean sync) {
         Map<String, String> fieldTypes = fields.stream()
                 .filter(field -> field.getCode() != null)
                 .collect(Collectors.toMap(field -> field.getCode().toUpperCase(Locale.ROOT),
@@ -440,7 +460,9 @@ public class MasterDataServiceImpl implements IMasterDataService {
                 new String[]{"UPDATED_BY", "UPDATE_BY"});
     }
 
-    /** 批量补充版本号；重复当前版本异常保留，其他查询失败时列表仍展示但版本号为空。 */
+    /**
+     * 批量补充版本号；重复当前版本异常保留，其他查询失败时列表仍展示但版本号为空。
+     */
     private Map<Long, String> currentVersions(Long modelId, List<Long> recordIds) {
         try {
             return dataVersionService.getCurrentVersionNumbers(modelId, recordIds);
@@ -486,9 +508,11 @@ public class MasterDataServiceImpl implements IMasterDataService {
         return result;
     }
 
-    /** 为列表和导出补充创建人、更新人的姓名和电话。 */
+    /**
+     * 为列表和导出补充创建人、更新人的姓名和电话。
+     */
     private void fillUserExtensions(List<Map<String, Object>> rows, String nameProperty, String phoneProperty,
-            String logMessage, String[] idKeys, String[] nameKeys) {
+                                    String logMessage, String[] idKeys, String[] nameKeys) {
         if (rows == null || rows.isEmpty()) return;
         Set<Long> userIds = new LinkedHashSet<>();
         Set<String> userValues = new LinkedHashSet<>();
@@ -582,7 +606,8 @@ public class MasterDataServiceImpl implements IMasterDataService {
             MasterTreeNodeRespVO item = new MasterTreeNodeRespVO();
             item.setId(node.getMasterDataId());
             item.setLabel(node.getLabel());
-            if (byId.put(node.getMasterDataId(), item) != null) throw new ServiceException("分类数据存在重复的主数据ID");
+            if (byId.put(node.getMasterDataId(), item) != null)
+                throw new ServiceException("分类数据存在重复的主数据ID");
         }
         List<MasterTreeNodeRespVO> roots = new ArrayList<>();
         for (MasterDataTreeNodeDTO node : nodes) {
@@ -606,7 +631,9 @@ public class MasterDataServiceImpl implements IMasterDataService {
         return roots;
     }
 
-    /** 返回所选分类节点及其全部后代的主数据 ID，供分类列表和关联审批使用同一筛选口径。 */
+    /**
+     * 返回所选分类节点及其全部后代的主数据 ID，供分类列表和关联审批使用同一筛选口径。
+     */
     @Override
     public Set<Long> getCategoryDescendantIds(Long instanceId, String treeId) {
         if (treeId == null || treeId.trim().isEmpty()) return Collections.emptySet();

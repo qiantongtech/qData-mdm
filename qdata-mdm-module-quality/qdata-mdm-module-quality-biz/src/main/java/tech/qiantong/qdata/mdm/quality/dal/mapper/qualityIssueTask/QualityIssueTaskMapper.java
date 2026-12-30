@@ -45,6 +45,8 @@ import java.util.Map;
  */
 public interface QualityIssueTaskMapper extends BaseMapperX<QualityIssueTaskDO> {
 
+    List<String> selectQualityTaskNames(@Param("id") Long id);
+
     /** 锁定父问题，保证首次下发也能在多个服务实例之间串行校验。 */
     QualityIssueDO lockIssue(@Param("id") Long id);
 
@@ -80,16 +82,11 @@ public interface QualityIssueTaskMapper extends BaseMapperX<QualityIssueTaskDO> 
 
     List<Map<String, Object>> selectStatusCounts(@Param("req") QualityIssueTaskPageReqVO req);
 
-    /** 仅在预期状态仍然匹配时切换审批状态。 */
-    int updateApprovalStatus(@Param("id") Long id, @Param("expectedStatus") String expectedStatus,
-                             @Param("targetStatus") String targetStatus, @Param("updaterId") Long updaterId,
-                             @Param("updateBy") String updateBy, @Param("updateTime") Date updateTime);
-
     /** 最后一条问题项整改完成后，处理中任务转为待审批。 */
     int markReadyForApproval(@Param("id") Long id, @Param("updaterId") Long updaterId,
                              @Param("updateBy") String updateBy, @Param("updateTime") Date updateTime);
 
-    /** 修改结果使问题项回退为整改中时，将待审批/审批中的任务回退为处理中。 */
+    /** 修改结果使问题项回退为整改中时，将待审批或已驳回的任务回退为处理中。 */
     int revertToRectifying(@Param("id") Long id, @Param("updaterId") Long updaterId,
                            @Param("updateBy") String updateBy, @Param("updateTime") Date updateTime);
 

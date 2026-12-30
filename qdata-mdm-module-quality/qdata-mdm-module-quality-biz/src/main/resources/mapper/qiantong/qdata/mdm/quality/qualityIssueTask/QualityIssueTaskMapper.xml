@@ -61,17 +61,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         WHERE ISSUE_ID = #{issueId} AND QUALITY_RULE_ID = #{ruleId} AND DEL_FLAG = 0 FOR UPDATE
     </select>
     <select id="lockTask" resultType="tech.qiantong.qdata.mdm.quality.dal.dataobject.qualityIssueTask.QualityIssueTaskDO">
-        SELECT ID, TASK_NO, TASK_NAME, MODEL_ID, MODEL_VERSION, ASSIGNEE_ID, STATUS,
+        SELECT ID, TASK_NO, TASK_NAME, PRIORITY, PROCESS_INSTANCE_ID, MODEL_ID, MODEL_VERSION, ASSIGNEE_ID, STATUS,
                REQUIREMENT, RECTIFICATION_TIME, VALID_FLAG, DEL_FLAG, CREATE_BY,
                CREATOR_ID, CREATE_TIME, UPDATE_BY, UPDATER_ID, UPDATE_TIME, REMARK
         FROM QUALITY_ISSUE_TASK WHERE ID = #{id} AND DEL_FLAG = 0 FOR UPDATE
     </select>
-    <update id="updateApprovalStatus">
-        UPDATE QUALITY_ISSUE_TASK
-        SET STATUS = #{targetStatus}, UPDATE_TIME = #{updateTime},
-            UPDATER_ID = #{updaterId}, UPDATE_BY = #{updateBy}
-        WHERE ID = #{id} AND DEL_FLAG = 0 AND STATUS = #{expectedStatus}
-    </update>
     <update id="markReadyForApproval">
         UPDATE QUALITY_ISSUE_TASK
         SET STATUS = '1', UPDATE_TIME = #{updateTime},
@@ -82,7 +76,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         UPDATE QUALITY_ISSUE_TASK
         SET STATUS = '5', UPDATE_TIME = #{updateTime},
             UPDATER_ID = #{updaterId}, UPDATE_BY = #{updateBy}
-        WHERE ID = #{id} AND DEL_FLAG = 0 AND STATUS IN ('1', '2')
+        WHERE ID = #{id} AND DEL_FLAG = 0 AND STATUS IN ('1', '6')
     </update>
     <sql id="displayColumns">
         t.ID, t.TASK_NO, t.TASK_NAME, t.PRIORITY, t.MODEL_ID, t.MODEL_VERSION, t.ASSIGNEE_ID,
@@ -182,6 +176,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         WHERE DEL_FLAG = 0 AND QUALITY_ISSUE_TASK_ID IN
         <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">#{taskId}</foreach>
         GROUP BY QUALITY_ISSUE_TASK_ID
+    </select>
+    <select id="selectQualityTaskNames" resultType="string">
+        SELECT DISTINCT t.TASK_NAME
+        FROM QUALITY_ISSUE_TASK_INFO d
+        JOIN QUALITY_ISSUE q ON q.ID = d.ISSUE_ID AND q.DEL_FLAG = 0
+        JOIN QUALITY_TASK_INSTANCE i ON i.ID = q.QUALITY_TASK_INSTANCE_ID
+        JOIN QUALITY_TASK t ON t.ID = i.QUALITY_TASK_ID
+        WHERE d.TASK_ID = #{id} AND d.DEL_FLAG = 0 AND t.TASK_NAME IS NOT NULL
+        ORDER BY t.TASK_NAME
     </select>
     <select id="selectTaskIssueItems" resultType="tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.QualityIssueTaskIssueItemRespVO">
         SELECT d.ISSUE_INFO_ID AS ID, d.ID AS TASK_INFO_ID, d.ISSUE_ID, q.ISSUE_CODE,

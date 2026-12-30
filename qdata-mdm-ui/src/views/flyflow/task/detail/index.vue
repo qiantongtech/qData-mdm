@@ -7,7 +7,9 @@ import {queryHeaderShow} from '../../api/base';
 import {resolveApprovalPage} from '../../components/task/business/approvalDetails';
 import FlowNodeFormatData from '../../components/flow/FlowNodeFormatData.vue';
 import {notifyFlowTaskChanged} from '../../utils/taskEvent';
+import ApprovalModelInfo from './ApprovalModelInfo.vue';
 import ApprovalActions from './ApprovalActions.vue';
+import TaskApprovalForm from '../../components/task/handler/TaskApprovalForm.vue';
 
 defineOptions({name: 'FlowTaskApproval'});
 const route = useRoute();
@@ -17,6 +19,7 @@ const task = shallowRef();
 const detailComponent = shallowRef();
 const business = shallowRef();
 const actions = ref();
+const modelInfo = ref();
 const timeline = ref();
 const header = ref({});
 const loading = ref(true);
@@ -29,11 +32,15 @@ const businessProps = computed(() => {
     return {requestDetail: task.value.requestDetail, recordOnly: task.value.recordOnly, onReload: () => reload.value++};
   }
   if (task.value?.initialDetail) return {initialDetail: task.value.initialDetail};
+  if (task.value?.modelDetail || snapshot.value?.bizType === 'MODEL_PUBLISH') {
+    return {initialDetail: task.value?.modelDetail, currentModel: modelInfo.value?.model};
+  }
   return {};
 });
-// 业务快照和审批进程均加载成功后才允许办理，避免在内容不完整时提交意见。
-const ready = computed(() => !loading.value && !!snapshot.value && !business.value.loading && !business.value.failed &&
-    !!timeline.value?.initialQuerySettled && !timeline.value.loading && !timeline.value.failed);
+// 普通表单没有业务快照，表单和审批进程都就绪后才可办理。
+const ready = computed(() => !loading.value && !!business.value && (task.value.useFlowForm || !!snapshot.value) &&
+    !business.value.loading && !business.value.failed && !!timeline.value?.initialQuerySettled &&
+    !timeline.value.loading && !timeline.value.failed);
 const title = computed(() => business.value?.dialogLabels?.title || header.value.processName || '审批详情');
 
 const results = {
@@ -74,14 +81,17 @@ watch([() => route.fullPath, reload], async (_, __, onCleanup) => {
   try {
     const {context, load, task: data} = await resolveApprovalPage(route.query);
     if (!current) return;
-    if (!load || !data.bizId) throw new Error('未找到审批业务');
+    if (!data.useFlowForm && (!load || !data.bizId)) throw new Error('未找到审批业务');
     const headerRequest = context.processInstanceId ? queryHeaderShow(context) : null;
     // 历史流程头部不可用时仍展示已鉴权的业务快照。
     const hasSnapshot = data.requestDetail || data.modelDetail || data.initialDetail;
-    const [component, response] = await Promise.all([load(), hasSnapshot ? headerRequest?.catch(() => null) : headerRequest]);
+    const [component, response] = await Promise.all([
+      load?.(),
+      hasSnapshot ? headerRequest?.catch(() => null) : headerRequest,
+    ]);
     if (!current) return;
     header.value = response?.data || {};
-    detailComponent.value = component.default;
+    detailComponent.value = component?.default;
     task.value = data;
   } catch {
     if (current) {
@@ -95,21 +105,56 @@ watch([() => route.fullPath, reload], async (_, __, onCleanup) => {
 watchPostEffect(() => {
   if (!loading.value || !task.value) return;
   if (!business.value || business.value.loading || business.value.dictLoading) return;
+  if (snapshot.value && !modelInfo.value?.initialized) return;
   if (task.value.processInstanceId && !timeline.value?.initialQuerySettled) return;
   if (task.value.mode === 'todo' && task.value.taskId && !actions.value?.initialized) return;
   loading.value = false;
 });
 
-watch(timeline, view => {
-  if (!view || !task.value) return;
+// 首次加载查询实例进程；只有待办表单的修改才触发后续节点重算。
+function queryNodes(values, from) {
+  if (!task.value || (values && task.value.mode !== 'todo')) return;
   const {flowId, processInstanceId, taskId, ccId} = task.value;
-  view.queryData({}, flowId, processInstanceId, taskId, undefined, ccId);
+  timeline.value?.queryData(values || {}, flowId, processInstanceId, taskId, from, ccId);
+}
+
+watch(timeline, view => {
+  if (view) queryNodes();
 }, {flush: 'post'});
 
-// 返回我的任务工作台；从工作台办理成功后通知任务列表刷新。
+// 返回业务详情时还原审批记录页签；从工作台办理成功后才通知任务列表刷新。
 async function back(submitted = false) {
-  const {tab, menuPath} = route.query;
+  const {
+    tab,
+    menuPath,
+    masterDataId,
+    instanceId,
+    modelId,
+    modelVersionId,
+    from,
+    requestId,
+    issueTaskId,
+    pendingId
+  } = route.query;
   await tags.delView(route);
+  if (tab === 'mergeRecord' && typeof pendingId === 'string' && /^[1-9]\d*$/.test(pendingId)) {
+    return router.replace({name: 'mergeManageDetail', query: {id: pendingId, view: '1', tab: 'approval'}});
+  }
+  if (tab === 'qualityRecord' && typeof issueTaskId === 'string' && /^[1-9]\d*$/.test(issueTaskId)) {
+    return router.replace({name: 'QualityIssueTaskDetail', query: {id: issueTaskId, tab: 'approval'}});
+  }
+  if (tab === 'modelRecord' && typeof modelId === 'string' && /^[1-9]\d*$/.test(modelId)) {
+    return router.replace({name: 'modelBaseDetail', query: {id: modelId, tab: 'approvals'}});
+  }
+  if (tab === 'myRequest' && typeof requestId === 'string' && /^[1-9]\d*$/.test(requestId)) {
+    return router.replace({name: 'masterChangeRequestDetail', params: {requestId}, query: {tab: 'approvals'}});
+  }
+  if (tab === 'masterRecord' && masterDataId) {
+    return router.replace({
+      name: 'masterInstanceRecordDetail', params: {masterDataId},
+      query: {instanceId, modelId, modelVersionId, from, tab: 'approvals'},
+    });
+  }
   await router.replace({path: '/flowTask', query: {tab, menuPath}});
   if (submitted) notifyFlowTaskChanged();
 }
@@ -124,7 +169,8 @@ async function back(submitted = false) {
             <div class="task-item">
               <h2 class="task-name">{{ title }}</h2>
               <dict-tag v-if="task?.requestDetail" dict="master_change_request_status"
-                        :value="task.requestDetail.approvalStatus"/>
+                        :value="task.requestDetail.approvalStatus"
+              />
               <dict-tag v-else-if="task" :type="status.type">{{ status.label }}</dict-tag>
             </div>
           </div>
@@ -132,31 +178,43 @@ async function back(submitted = false) {
         <div class="approval-controls">
           <el-button @click="back()">返回</el-button>
           <ApprovalActions v-if="task?.mode === 'todo'" ref="actions" :task-id="task.taskId" :ready="ready"
-                           :timeline="timeline" @submitted="back(true)"
+                           :timeline="timeline" :flow-form="task.useFlowForm ? business : null" @submitted="back(true)"
           />
         </div>
       </div>
       <div v-if="task" class="approval-summary">
-        <span>提交人：{{ task.submitterName || snapshot?.applicantName || '—' }}</span>
-        <span>提交时间：{{ parseTime(task.submitTime || snapshot?.submitTime) || '—' }}</span>
+        <span>提交人：{{ task.submitterName || snapshot?.applicantName || header.starterName || '—' }}</span>
+        <span>提交时间：{{ parseTime(task.submitTime || snapshot?.submitTime || header.startTime) || '—' }}</span>
         <span>申请编号：{{ task.processInstanceId || '—' }}</span>
         <span>当前节点：{{ currentNode }}</span>
       </div>
     </header>
-    <el-empty v-if="failed" class="approval-body" description="无法加载审批详情">
+    <el-empty v-if="failed" class="approval-section" description="无法加载审批详情">
       <el-button @click="reload++">重试</el-button>
     </el-empty>
-    <div v-else-if="task" class="approval-body">
-      <div class="approval-business" :aria-busy="!!business?.loading">
-        <component :is="detailComponent" ref="business" :biz-id="task.bizId"
-                   :process-instance-id="task.processInstanceId"
-                   :task-id="task.taskId" :mode="task.mode" standalone
-                   v-bind="businessProps"
-        />
+    <template v-else-if="task">
+      <section v-if="task.useFlowForm" class="approval-section approval-form">
+        <h3 class="h2-titles">申请表单</h3>
+        <TaskApprovalForm ref="business" :task="task" @form-value-change="queryNodes"/>
+      </section>
+      <div v-else class="approval-business" :aria-busy="!!business?.loading">
+        <section v-if="snapshot" class="approval-section">
+          <ApprovalModelInfo ref="modelInfo" :snapshot="snapshot"/>
+        </section>
+        <section v-show="business?.hasContent !== false" class="approval-section">
+          <component :is="detailComponent" ref="business" :biz-id="task.bizId"
+                     :process-instance-id="task.processInstanceId"
+                     :task-id="task.taskId" :mode="task.mode" standalone
+                     v-bind="businessProps"
+          />
+        </section>
       </div>
-      <FlowNodeFormatData v-if="task.processInstanceId" ref="timeline" :instance="header" timeline-title="审批进程"
-                          node-cards parent-loads-initially/>
-    </div>
+      <section v-if="task.processInstanceId" class="approval-section approval-timeline-section">
+        <FlowNodeFormatData ref="timeline" :instance="header" timeline-title="审批进程"
+                            node-cards parent-loads-initially
+        />
+      </section>
+    </template>
   </main>
 </template>
 
@@ -174,12 +232,12 @@ async function back(submitted = false) {
   height: 100%;
   overflow: hidden;
 
-  > .approval-header, > .approval-body {
+  > .approval-header, > .approval-business, > .approval-section {
     visibility: hidden;
   }
 }
 
-.approval-header, .approval-body {
+.approval-header, .approval-section {
   background: var(--el-bg-color);
   padding: 0 20px;
 }
@@ -216,10 +274,12 @@ async function back(submitted = false) {
   overflow-wrap: anywhere;
 }
 
-.approval-body {
+.approval-section {
   margin-top: 15px;
-  padding-block: 20px 32px;
+  padding-block: 20px;
+}
 
+.approval-timeline-section {
   :deep(.approval-timeline .el-tag) {
     align-self: center;
     height: 20px;
@@ -232,7 +292,12 @@ async function back(submitted = false) {
 }
 
 .approval-business {
-  margin-bottom: 28px;
+  // 各审批组件复用页面容器的主题样式，内容边距统一由外层分区提供。
+  :deep(.app-container.m0) {
+    margin: 0;
+    min-height: 0;
+    background: transparent;
+  }
 
   // 快照表格在本地分页，业务数据就绪后不再显示表格和详情的残留遮罩。
   &[aria-busy="false"] :deep(.el-loading-mask) {
@@ -261,8 +326,27 @@ async function back(submitted = false) {
   }
 
   :deep(.h2-titles) {
-    margin-top: 0;
+    margin: 0;
     line-height: normal;
+  }
+
+  :deep(.mb15) {
+    margin-bottom: 15px;
+  }
+}
+
+.approval-form {
+  .h2-titles {
+    margin: 0 0 20px;
+    line-height: normal;
+  }
+
+  :deep(.el-form-item:last-child) {
+    margin-bottom: 0 !important;
+  }
+
+  :deep(.el-textarea__inner) {
+    min-height: 100px !important;
   }
 }
 
@@ -270,7 +354,7 @@ async function back(submitted = false) {
   .task-approval-page {
     padding: 8px;
   }
-  .approval-header, .approval-body {
+  .approval-header, .approval-section {
     padding-inline: 12px;
   }
 }

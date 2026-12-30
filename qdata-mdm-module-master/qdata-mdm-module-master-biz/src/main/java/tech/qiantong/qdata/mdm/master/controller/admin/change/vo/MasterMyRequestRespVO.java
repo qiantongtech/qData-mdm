@@ -29,6 +29,7 @@ import lombok.Data;
 import tech.qiantong.qdata.mdm.model.base.dto.ModelBaseRespDTO;
 
 import java.util.Date;
+import java.util.List;
 
 /**
  * 当前登录人的已提交主数据维护申请。
@@ -57,6 +58,8 @@ public class MasterMyRequestRespVO {
     private String modelCode;
     /** 与模型定义列表一致的当前模型信息、版本和归属位置。 */
     private ModelBaseRespDTO model;
+    /** 申请关联的主数据 ID，按明细顺序去重并以字符串传输。 */
+    private List<String> masterDataIds;
     /** 本次申请填写的原因。 */
     private String applyReason;
     /** 申请变更类型。 */

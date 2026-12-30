@@ -85,6 +85,15 @@ export function delBase(id) {
   })
 }
 
+export function listModelApprovalRecords(id) {
+    return request({url: `/model/base/${id}/approval-records`, method: 'get'})
+}
+
+/** 按流程实例读取提交时的审批快照。 */
+export function getModelApproval(id, params) {
+    return request({url: `/model/base/${id}/approval`, method: 'get', params})
+}
+
 // 发布主数据模型，并同步主模型及子模型的物理实例
 export function publishBase(id, data) {
   return request({

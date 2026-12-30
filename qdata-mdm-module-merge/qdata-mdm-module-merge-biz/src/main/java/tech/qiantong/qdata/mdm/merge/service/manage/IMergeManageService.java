@@ -25,6 +25,7 @@
 package tech.qiantong.qdata.mdm.merge.service.manage;
 
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
+import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalRespDTO;
 import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergeFieldAdjustReqVO;
 import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingActionReqVO;
 import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingApprovalRecordRespVO;
@@ -96,6 +97,12 @@ public interface IMergeManageService {
      * @param operatorName 操作人名称
      */
     void submit(MergePendingActionReqVO reqVO, Long operatorId, String operatorName);
+
+    /**
+     * 按流程实例回写审批终态，通过时创建主数据维护申请。
+     * @param approval 流程结束通知
+     */
+    void finishApproval(ApprovalRespDTO approval);
 
     /**
      * 撤回审批中的合并结果。

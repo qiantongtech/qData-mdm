@@ -179,7 +179,7 @@
                 @click="handleBatchDelete(row)"
               >删除</el-button>
               <el-button
-                v-if="['1', '5'].includes(String(row.status))"
+                v-if="['1', '5', '6'].includes(String(row.status))"
                 v-hasPermi="['quality:issueTask:edit']"
                 link
                 type="primary"
@@ -232,6 +232,7 @@ import { delQualityIssueTask, listQualityIssueTask, getQualityIssueTaskStatusCou
 const userDirectoryStore = useUserDirectoryStore();
 const TASK_STATUS_OPTIONS = [
   { value: '1', label: '待审批', elTagType: 'warning' },
+  { value: '6', label: '已驳回', elTagType: 'danger' },
   { value: '2', label: '审批中', elTagType: 'primary' },
   { value: '3', label: '已完成', elTagType: 'success' },
   { value: '4', label: '已取消', elTagType: 'info' },
@@ -477,7 +478,8 @@ async function loadStatusCounts(params, sequence) {
       '2': data.processingCount,
       '3': data.completedCount,
       '4': data.cancelledCount,
-      '5': data.rectifyingCount
+      '5': data.rectifyingCount,
+      '6': data.rejectedCount
     };
   } catch {
     // 统计失败时清空数量，列表继续显示。
@@ -578,7 +580,7 @@ function isOverdue(row) {
  */
 async function handleApprovalChange(row, submit) {
   if (pendingActionId.value != null || !proxy.$auth.hasPermi('quality:issueTask:edit')) return;
-  if (String(row.status) !== (submit ? '1' : '2')) return;
+  if (!(submit ? ['1', '6'] : ['2']).includes(String(row.status))) return;
   pendingActionId.value = row.id;
   try {
     if (submit) {

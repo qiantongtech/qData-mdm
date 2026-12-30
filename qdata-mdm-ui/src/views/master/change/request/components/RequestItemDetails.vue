@@ -25,35 +25,32 @@
 <template>
   <div class="h2-title row-full">申请明细</div>
   <div class="row-full">
-    <qt-wrap :columns="itemsTableStore.columns" :config="itemsTableStore.config" :table-ref="itemsTableRef" class="mt10">
-      <qt-table ref="itemsTableRef" v-bind="itemsTableStore">
-        <template #masterRecordId="{ row }">{{ row.masterRecordId || idPlaceholder }}</template>
-        <template #resultMasterRecordId="{ row }">{{ row.resultMasterRecordId || idPlaceholder }}</template>
-        <template #changeType="{ row }">
-          <dict-tag :value="row.changeType" :options="changeTypeOptions" />
-        </template>
-        <template #executeMessage="{ row }">
-          {{ detail.approvalStatus === '0' ? '-' : row.executeMessage || '-' }}
-        </template>
-      </qt-table>
-    </qt-wrap>
+    <QtEditorTable ref="itemsTableRef" v-bind="itemsTableStore">
+      <template #masterRecordId="{ row }">{{ row.masterRecordId || idPlaceholder }}</template>
+      <template #resultMasterRecordId="{ row }">{{ row.resultMasterRecordId || idPlaceholder }}</template>
+      <template #changeType="{ row }">
+        <dict-tag :value="row.changeType" :options="changeTypeOptions" />
+      </template>
+      <template #executeMessage="{ row }">
+        {{ detail.approvalStatus === '0' ? '-' : row.executeMessage || '-' }}
+      </template>
+    </QtEditorTable>
   </div>
   <template v-if="submodelChangeRows.length">
     <div class="h2-title row-full">子模型申请明细</div>
     <div class="row-full">
-      <qt-wrap :columns="submodelTableStore.columns" :config="submodelTableStore.config" :table-ref="submodelTableRef" class="mt10">
-        <qt-table ref="submodelTableRef" v-bind="submodelTableStore">
-          <template #operation="{ row }">{{ submodelOperationLabel(row.operation) }}</template>
-          <template #recordId="{ row }">{{ row.recordId || '保存后生成' }}</template>
-          <template #values="{ row }">{{ formatSubmodelValues(row.values) }}</template>
-        </qt-table>
-      </qt-wrap>
+      <QtEditorTable ref="submodelTableRef" v-bind="submodelTableStore">
+        <template #operation="{ row }">{{ submodelOperationLabel(row.operation) }}</template>
+        <template #recordId="{ row }">{{ row.recordId || '保存后生成' }}</template>
+        <template #values="{ row }">{{ formatSubmodelValues(row.values) }}</template>
+      </QtEditorTable>
     </div>
   </template>
 </template>
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
+import QtEditorTable from '@/components/QtEditorTable/index.vue'
 
 const props = defineProps({
   detail: { type: Object, required: true },
@@ -71,16 +68,7 @@ const submodelChangeRows = computed(() => (props.detail.items || []).flatMap((it
 ))
 
 const itemsTableStore = {
-  config: {
-    initResquest: false,
-    fullContent: false,
-    notPagination: true,
-    actions: { show: false },
-    table: {
-      class: 'field-design-table', stripe: true,
-      rowStyle: { height: '48px' }, scrollbarAlwaysOn: false, border: false
-    }
-  },
+  config: { initResquest: false, notPagination: true, table: { border: false } },
   columns: [
     { prop: 'itemNo', label: '编号', width: 80, align: 'center', sortable: 'custom' },
     { prop: 'masterRecordId', label: '来源主数据 ID', minWidth: 150, align: 'left', slot: 'masterRecordId' },
@@ -99,16 +87,7 @@ const itemsTableStore = {
 }
 
 const submodelTableStore = {
-  config: {
-    initResquest: false,
-    fullContent: false,
-    notPagination: true,
-    actions: { show: false },
-    table: {
-      class: 'field-design-table', stripe: true,
-      rowStyle: { height: '48px' }, scrollbarAlwaysOn: false, border: false
-    }
-  },
+  config: { initResquest: false, notPagination: true, table: { border: false } },
   columns: [
     { prop: 'masterItemNo', label: '主数据序号', width: 100, align: 'center' },
     { prop: 'submodelName', label: '子模型', minWidth: 150, align: 'left', showOverflowTooltip: { effect: 'light' } },

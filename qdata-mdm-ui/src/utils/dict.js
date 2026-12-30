@@ -73,16 +73,30 @@ export function loadDict(dictType) {
 
 /** 字典选项异步更新，模板和 computed 均可直接使用。 */
 export function useDict(...args) {
+  return resolveDicts(args);
+}
+
+/** 审批页首屏等待字典请求结束，复用已有缓存、翻译和请求去重。 */
+export function useDictWithLoading(...args) {
+  const pending = [];
+  const dicts = resolveDicts(args, pending);
+  const loading = ref(pending.length > 0);
+  if (pending.length) Promise.allSettled(pending).then(() => { loading.value = false; });
+  return {dicts, loading};
+}
+
+function resolveDicts(args, pending) {
   const res = ref({});
   args.forEach(dictType => {
     const cached = useDictStore().getDict(dictType);
     res.value[dictType] = cached ? mapAndTranslate(dictType, cached) : [];
     if (!cached) {
-      loadDict(dictType).then(items => {
+      const request = loadDict(dictType).then(items => {
         res.value[dictType] = items;
       }).catch(() => {
         // 请求失败由统一请求拦截器提示；保持空选项，不使用本地常量回退。
       });
+      pending?.push(request);
     }
   });
   return toRefs(res.value);

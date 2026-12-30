@@ -248,6 +248,9 @@
               </qt-wrap>
             </div>
           </qt-tab-pane>
+          <qt-tab-pane name="approval" label="审批记录" lazy>
+            <QualityIssueTaskApprovalRecords v-if="activeTab === 'approval' && task?.id" :key="task.id" :biz-id="task.id"/>
+          </qt-tab-pane>
         </el-tabs>
       </div>
     </template>
@@ -332,6 +335,7 @@
 </template>
 
 <script setup name="QualityIssueTaskDetail">
+import QualityIssueTaskApprovalRecords from '../components/QualityIssueTaskApprovalRecords.vue';
 import {computed, getCurrentInstance, onBeforeUnmount, reactive, ref, watch} from 'vue';
 
 import {useRoute, useRouter} from 'vue-router';
@@ -345,6 +349,7 @@ import {getModelIcon, getProjectIcon} from '@/utils/imageUrl';
 
 const TASK_STATUS_OPTIONS = [
   {value: '1', label: '待审批', elTagType: 'warning'},
+  {value: '6', label: '已驳回', elTagType: 'danger'},
   {value: '2', label: '审批中', elTagType: 'primary'},
   {value: '3', label: '已完成', elTagType: 'success'},
   {value: '4', label: '已取消', elTagType: 'info'},
@@ -389,7 +394,7 @@ const locationText = computed(() => [
 ].filter(Boolean).join(' / '));
 
 const logs = ref([]);
-const activeTab = ref('basic');
+const activeTab = ref(route.query.tab === 'approval' ? 'approval' : 'basic');
 const loading = ref(false);
 const issuesLoading = ref(false);
 const loadFailed = ref(false);
@@ -404,7 +409,7 @@ const issueDialogVisible = ref(false);
 const selectedIssue = ref({});
 const {setRefreshNeeded} = usePageRefresh('quality-rectification');
 // 操作权限不依赖列表来源视图，负责人从合并列表进入详情后仍可处理本人任务。
-const isAssignee = computed(() => task.value
+const isAssignee = computed(() => task.value && ['1', '5', '6'].includes(String(task.value.status))
     && String(task.value.assigneeId) === String(user.id));
 const canHandle = computed(() => isAssignee.value
     && proxy.$auth.hasPermi('quality:issueTask:edit'));
@@ -429,26 +434,26 @@ const requestItems = [
   {label: '问题数据数', key: 'issueDataCount'},
   {label: '当前状态', key: 'status', dictOptions: TASK_STATUS_OPTIONS},
   {label: '整改进度', key: 'completedIssueCount', formatter: (_value, row) => getRectificationProgress(row).label},
-  {label: '验收通过数', key: 'completedIssueCount'}
+  {label: '已整改问题数', key: 'completedIssueCount'}
 ];
 const requirementItems = [
   {label: '整改方式', value: '人工整改'},
-  {label: '验收方式', value: '任务统一提交验收'},
+  {label: '审批方式', value: '按整改任务统一提交审批'},
   {label: '整改范围', value: '任务内全部问题数据'},
   {label: '超期处理', value: '超期标记并提醒'},
-  {label: '处理流程', value: '待处理→处理中→待验收→已完成(驳回返回处理中)'},
-  {label: '提交规则', value: '所有未通过问题整改完成后方可提交验收'},
-  {label: '备注', value: '已验收通过问题不再重复整改', span: 2}
+  {label: '处理流程', value: '处理中 → 待审批 → 审批中 → 已完成'},
+  {label: '提交规则', value: '全部有效问题完成整改后方可提交审批'},
+  {label: '备注', value: '驳回后可修改整改结果并重新提交，审批中如需修改请先撤回。', span: 2}
 ];
 const issueScopeItems = [
   {label: '任务问题数', key: 'issueDataCount'},
   {label: '涉及主数据数', key: 'masterDataCount'},
   {label: '待处理问题', key: 'pendingCount'},
   {label: '整改中问题', key: 'processingCount'},
-  {label: '待验收问题', key: 'pendingAcceptanceCount'},
+  {label: '未完成整改问题', key: 'unfinishedCount'},
   {label: '已完成问题', key: 'completedCount'},
   {label: '任务处理规则', value: '一条整改任务包含多条问题数据'},
-  {label: '提交规则', value: '所有未通过问题整改完成后方可提交验收'}
+  {label: '提交规则', value: '全部有效问题完成整改后方可提交审批'}
 ];
 const issueScope = computed(() => {
   const items = Array.isArray(task.value?.issueItems) ? task.value.issueItems : null;
@@ -460,8 +465,8 @@ const issueScope = computed(() => {
     pendingCount,
     processingCount,
     completedCount: items?.filter(item => item.taskStatus === '3').length ?? 0,
-    // 待验收数包含待整改和整改中的问题项。
-    pendingAcceptanceCount: pendingCount + processingCount
+    // 未完成整改数包含待整改和整改中的问题项。
+    unfinishedCount: pendingCount + processingCount
   };
 });
 const issueColumns = reactive([

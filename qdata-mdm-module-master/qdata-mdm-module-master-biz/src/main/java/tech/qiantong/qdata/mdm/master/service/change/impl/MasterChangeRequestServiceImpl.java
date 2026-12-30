@@ -24,128 +24,80 @@
 
 package tech.qiantong.qdata.mdm.master.service.change.impl;
 
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeSubmodelSaveReqVO;
-
-import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.EncryptedDocumentException;
 import org.apache.poi.ooxml.POIXMLException;
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellStyle;
-import org.apache.poi.ss.usermodel.CellType;
-import org.apache.poi.ss.usermodel.DataFormatter;
-import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
-
-import tech.qiantong.qdata.mdm.common.exception.ServiceException;
 import tech.qiantong.qdata.mdm.common.constant.HttpStatus;
-import tech.qiantong.qdata.mdm.model.base.dto.ModelPublishedRespDTO;
-import tech.qiantong.qdata.mdm.model.base.dto.ModelBaseRespDTO;
-import tech.qiantong.qdata.mdm.model.service.base.service.ModelPublishedApi;
-import tech.qiantong.qdata.mdm.model.service.base.service.ModelBaseApi;
+import tech.qiantong.qdata.mdm.common.core.domain.entity.SysUser;
+import tech.qiantong.qdata.mdm.common.exception.ServiceException;
 import tech.qiantong.qdata.mdm.common.utils.SecurityUtils;
 import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterFieldRespDTO;
 import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterModelRespDTO;
-import tech.qiantong.qdata.mdm.master.service.data.IMasterDataMetadataService;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeRequestDetailRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeRequestItemRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeRequestPageReqVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeRequestPageRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeRequestRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeRequestBatchSaveReqVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeBatchValidateRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeImportParseRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeRequestSaveReqVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeValidateRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterRecordRequestPageRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangeRequestSubmitRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterMyRequestModelRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterMyRequestPageRespVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterMyRequestPageReqVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterChangePageReqVO;
-import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.MasterMyRequestRespVO;
+import tech.qiantong.qdata.mdm.master.controller.admin.change.vo.*;
+import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterColumnRespVO;
 import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterTreeNodeRespVO;
+import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeImportDO;
 import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestDO;
 import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestItemDO;
-import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeImportDO;
+import tech.qiantong.qdata.mdm.master.dal.dto.change.*;
+import tech.qiantong.qdata.mdm.master.dal.dto.data.MasterDataQueryDTO;
 import tech.qiantong.qdata.mdm.master.dal.mapper.change.MasterChangeImportMapper;
-import tech.qiantong.qdata.mdm.master.dal.dto.change.MasterChangeRequestQueryDTO;
-import tech.qiantong.qdata.mdm.master.dal.dto.change.MasterChangeRequestApprovalDTO;
-import tech.qiantong.qdata.mdm.master.dal.dto.change.MasterMyRequestRowDTO;
-import tech.qiantong.qdata.mdm.master.dal.dto.change.MasterChangeRequestItemQueryDTO;
-import tech.qiantong.qdata.mdm.master.dal.dto.change.MasterChangeRequestStatusCountDTO;
-import tech.qiantong.qdata.mdm.master.dal.dto.change.MasterMyRequestQueryDTO;
-import tech.qiantong.qdata.mdm.master.dal.dto.change.MasterMyRequestStatusCountDTO;
 import tech.qiantong.qdata.mdm.master.dal.mapper.change.MasterChangeRequestMapper;
+import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataConnectionProvider.RequestContext;
 import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataQueryRepository;
 import tech.qiantong.qdata.mdm.master.service.change.IMasterChangeRequestItemService;
 import tech.qiantong.qdata.mdm.master.service.change.IMasterChangeRequestService;
 import tech.qiantong.qdata.mdm.master.service.change.IMasterExecuteTaskService;
-import tech.qiantong.qdata.mdm.master.service.change.maintenance.MaintenanceData;
-import tech.qiantong.qdata.mdm.master.service.change.maintenance.MasterAutomaticEncodingGenerator;
-import tech.qiantong.qdata.mdm.master.service.change.maintenance.MasterMaintenanceValidator;
+import tech.qiantong.qdata.mdm.master.approval.MasterChangeApprovalService;
+import tech.qiantong.qdata.mdm.master.approval.MasterChangeApprovalType;
+import tech.qiantong.qdata.mdm.master.service.change.maintenance.*;
+import tech.qiantong.qdata.mdm.master.service.data.IMasterDataMetadataService;
 import tech.qiantong.qdata.mdm.master.service.data.IMasterDataService;
 import tech.qiantong.qdata.mdm.master.service.data.IMasterDataVersionService;
 import tech.qiantong.qdata.mdm.master.service.data.IMasterSubmodelService;
-import tech.qiantong.qdata.mdm.master.util.MasterRecordUtils;
-import tech.qiantong.qdata.mdm.master.util.MasterLifecycleRules;
 import tech.qiantong.qdata.mdm.master.service.data.excel.MasterEditableWorkbook;
-import tech.qiantong.qdata.mdm.master.service.data.reference.MasterReferenceService.ReferenceValues;
 import tech.qiantong.qdata.mdm.master.service.data.reference.MasterReferenceService;
-import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterColumnRespVO;
+import tech.qiantong.qdata.mdm.master.service.data.reference.MasterReferenceService.ReferenceValues;
+import tech.qiantong.qdata.mdm.master.util.MasterLifecycleRules;
+import tech.qiantong.qdata.mdm.master.util.MasterRecordUtils;
 import tech.qiantong.qdata.mdm.master.util.MasterTargetSummaryFormatter;
-import tech.qiantong.qdata.mdm.common.core.domain.entity.SysUser;
+import tech.qiantong.qdata.mdm.model.base.dto.ModelBaseRespDTO;
+import tech.qiantong.qdata.mdm.model.base.dto.ModelPublishedRespDTO;
+import tech.qiantong.qdata.mdm.model.base.dto.ModelPublishedStructureRespDTO;
+import tech.qiantong.qdata.mdm.model.service.base.service.ModelBaseApi;
+import tech.qiantong.qdata.mdm.model.service.base.service.ModelPublishedApi;
 import tech.qiantong.qdata.mdm.system.service.ISysUserService;
 
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.IOException;
-import java.io.Reader;
-import java.io.UncheckedIOException;
+import javax.servlet.http.HttpServletResponse;
+import java.io.*;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
-import java.time.format.DateTimeFormatter;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Collection;
-import java.util.LinkedHashSet;
-import java.util.Comparator;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
 import java.util.regex.Pattern;
-import java.util.Set;
-import java.util.UUID;
-import javax.servlet.http.HttpServletResponse;
 
 /**
  * MASTER_CHANGE_REQUEST 申请查询、校验、提交与审批业务。
@@ -155,6 +107,21 @@ import javax.servlet.http.HttpServletResponse;
 @RequiredArgsConstructor
 public class MasterChangeRequestServiceImpl implements IMasterChangeRequestService {
 
+    // 模型和记录维度的申请审批查询
+    private static final Set<String> APPROVAL_STATUSES = new HashSet<>(Arrays.asList("0", "1", "2", "3", "4"));
+    /**
+     * 允许按申请头筛选的维护类型，批量操作与单条操作分别匹配。
+     */
+    private static final Set<String> APPROVAL_CHANGE_TYPES = new HashSet<>(Arrays.asList(
+            "CREATE", "UPDATE", "BATCH_UPDATE", "BATCH_IMPORT", "STATUS_CHANGE", "VERSION_RESTORE"));
+    // 批量维护申请预校验
+    private static final int MAX_ROWS = 500;
+    private static final Pattern BATCH_IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_$]*");
+    private static final DateTimeFormatter BATCH_DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    // 正式提交与申请持久化
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final DateTimeFormatter SUBMISSION_REQUEST_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final long MAX_BYTES = 5L * 1024 * 1024;
     private final IMasterDataMetadataService metadataService;
     private final MasterReferenceService references;
     private final ModelPublishedApi modelPublishedApi;
@@ -164,18 +131,21 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
     private final IMasterSubmodelService submodelService;
     private final MasterDataQueryRepository dataQueryRepository;
     private final MasterChangeRequestMapper changeRequestMapper;
+
+    // 当前登录人的申请查询。
     private final IMasterChangeRequestItemService changeRequestItemService;
     private final IMasterExecuteTaskService executeTaskService;
+    private final MasterChangeApprovalService approvals;
     private final MasterMaintenanceValidator maintenanceValidator;
+    private final CreateMasterStrategy createStrategy;
+    private final UpdateMasterStrategy updateStrategy;
     private final MasterAutomaticEncodingGenerator automaticEncodingGenerator;
     private final TransactionTemplate transactionTemplate;
     private final ISysUserService sysUserService;
-    @javax.annotation.Resource
-    private MasterChangeImportMapper importMapper;
+    private final MasterChangeImportMapper importMapper;
 
-    // 当前登录人的申请查询。
     /**
-     * 分页查询当前登录人的已提交申请。
+     * 分页查询当前登录人的申请及草稿。
      *
      * @param reqVO 分页及筛选参数
      * @return 当前登录人的申请分页列表及统计信息
@@ -203,15 +173,13 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         if (selectedApplicantId != null && selectedApplicantId <= 0) throw new ServiceException("申请人ID无效");
         String status = reqVO == null || reqVO.getApprovalStatus() == null ? ""
                 : reqVO.getApprovalStatus().trim();
-        if (!status.isEmpty() && !Arrays.asList("0", "1", "2", "3", "4").contains(status)) {
+        if (!status.isEmpty() && !Arrays.asList("0", "1", "2", "3", "4",
+                MasterChangeApprovalService.DRAFT_STATUS).contains(status)) {
             throw new ServiceException("审批状态无效");
         }
-        String keywordLike = null;
-        if (!search.isEmpty()) {
-            keywordLike = "%" + search.toLowerCase(Locale.ROOT).replace("!", "!!")
-                    .replace("%", "!%").replace("_", "!_") + "%";
-        }
+        String keywordLike = containsPattern(search);
 
+        // 当前登录人限定查询范围，页面选择的申请人只能进一步筛选，不能替代登录人。
         MasterMyRequestQueryDTO query = new MasterMyRequestQueryDTO();
         query.setApplicantId(applicantId);
         query.setSelectedApplicantId(selectedApplicantId);
@@ -221,8 +189,8 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             models = myPublishedModels(changeRequestMapper.selectMyRequestModelIds(applicantId));
             final String keyword = search.toLowerCase(Locale.ROOT);
             List<Long> matchedIds = models.values().stream().filter(model ->
-                    (model.getName() != null && model.getName().toLowerCase(Locale.ROOT).contains(keyword))
-                    || (model.getCode() != null && model.getCode().toLowerCase(Locale.ROOT).contains(keyword)))
+                            (model.getName() != null && model.getName().toLowerCase(Locale.ROOT).contains(keyword))
+                                    || (model.getCode() != null && model.getCode().toLowerCase(Locale.ROOT).contains(keyword)))
                     .map(ModelPublishedRespDTO::getId).collect(java.util.stream.Collectors.toList());
             List<List<Long>> groups = new ArrayList<>();
             for (int offset = 0; offset < matchedIds.size(); offset += 500) {
@@ -234,41 +202,63 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         query.setModelId(modelId);
         query.setApprovalStatus(status);
         query.setStatusGroup(group);
-        query.setRequestNoLike(mySearchLike(reqVO == null ? null : reqVO.getRequestNo(), "申请编号"));
         query.setTargetNameLike(mySearchLike(reqVO == null ? null : reqVO.getTargetName(), "目标主数据名称"));
         query.setApplicantNameLike(mySearchLike(reqVO == null ? null : reqVO.getApplicantName(), "申请人名称"));
         query.setProjectId(reqVO == null ? null : reqVO.getProjectId());
         query.setLayerIds(reqVO == null ? null : reqVO.getLayerIds());
+        // 展示编号来自工作流。先在本人申请范围内匹配流程实例，再用业务申请 ID 统一约束状态统计和分页。
+        String processKeyword = approvalProcessKeyword(reqVO == null ? null : reqVO.getRequestNo());
+        Map<String, String> matchedProcesses = null;
+        if (!processKeyword.isEmpty()) {
+            matchedProcesses = approvalProcessIds(changeRequestMapper.selectMyProcessCandidates(query));
+            query.setProcessRequestIdGroups(matchingRequestGroups(matchedProcesses, processKeyword));
+        }
 
         List<MasterMyRequestStatusCountDTO> counts =
                 changeRequestMapper.selectMyRequestStatusCounts(query);
         MasterMyRequestPageRespVO result = new MasterMyRequestPageRespVO();
-        long all = 0, processing = 0;
+        long all = 0, processing = 0, ended = 0;
+        // 草稿计入全部申请，尚未进入审批，因此既不计入处理中也不计入已结束。
         for (MasterMyRequestStatusCountDTO item : counts) {
             long count = item.getRowCount() == null ? 0L : item.getRowCount();
             all += count;
             if ("0".equals(item.getApprovalStatus())) processing += count;
+            else if (!MasterChangeApprovalService.DRAFT_STATUS.equals(item.getApprovalStatus())) ended += count;
         }
         result.setAllCount(all);
         result.setProcessingCount(processing);
-        result.setEndedCount(all - processing);
+        result.setEndedCount(ended);
         IPage<MasterMyRequestRowDTO> dataPage = changeRequestMapper.selectMyRequestPage(
                 new Page<>(page, size), query, reqVO);
+        List<MasterMyRequestRowDTO> pageRows = dataPage.getRecords();
+        // 先按申请头分页，再批量读取本页明细，避免一张批量申请占用多条分页记录。
+        List<Long> requestIds = pageRows.stream().map(MasterMyRequestRowDTO::getRequestId)
+                .collect(java.util.stream.Collectors.toList());
+        Map<Long, Set<String>> masterDataIds = new HashMap<>();
+        for (MasterChangeRequestItemQueryDTO detail : changeRequestItemService.getItemsForRequests(requestIds)) {
+            if (detail.getRecordId() == null) continue;
+            masterDataIds.computeIfAbsent(detail.getRequestId(), key -> new LinkedHashSet<>())
+                    .add(toId(detail.getRecordId()));
+        }
         Map<Long, ModelBaseRespDTO> displayModels = new HashMap<>();
-        for (ModelBaseRespDTO model : modelBaseApi.getModelBaseList(dataPage.getRecords().stream()
+        for (ModelBaseRespDTO model : modelBaseApi.getModelBaseList(pageRows.stream()
                 .map(MasterMyRequestRowDTO::getModelId).collect(java.util.stream.Collectors.toList()))) {
             displayModels.put(model.getId(), model);
         }
         List<MasterMyRequestRespVO> rows = new ArrayList<>();
+        Map<String, String> processIds = matchedProcesses != null ? matchedProcesses
+                : approvals.getProcessInstanceIds(pageRows, MasterMyRequestRowDTO::getChangeType, MasterMyRequestRowDTO::getRequestId);
         SysUser applicant = sysUserService.selectUserById(applicantId);
-        for (MasterMyRequestRowDTO row : dataPage.getRecords()) {
+        for (MasterMyRequestRowDTO row : pageRows) {
             MasterMyRequestRespVO item = new MasterMyRequestRespVO();
             item.setRequestId(toId(row.getRequestId()));
-            item.setRequestNo(row.getRequestNo());
+            item.setRequestNo(MasterChangeApprovalService.DRAFT_STATUS.equals(row.getApprovalStatus())
+                    ? row.getRequestNo() : processIds.get(item.getRequestId()));
             item.setRequestName(row.getRequestName());
             item.setApplyReason(row.getApplyReason());
             item.setApplicantName(applicant == null ? null : applicant.getNickName());
             item.setApplicantPhone(applicant == null ? null : applicant.getPhonenumber());
+            // 撤回和重新申请都要求尚未执行，不能只看审批结果决定可用操作。
             item.setCanWithdraw("0".equals(row.getApprovalStatus()) && "0".equals(row.getExecuteStatus()));
             item.setCanReapply(Arrays.asList("2", "3", "4").contains(row.getApprovalStatus())
                     && "0".equals(row.getExecuteStatus()));
@@ -277,13 +267,14 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             item.setModel(model);
             item.setModelName(model == null ? null : model.getName());
             item.setModelCode(model == null ? null : model.getCode());
+            item.setMasterDataIds(new ArrayList<>(masterDataIds.getOrDefault(row.getRequestId(), Collections.emptySet())));
             item.setChangeType(row.getChangeType());
             item.setApprovalStatus(row.getApprovalStatus());
             item.setExecuteStatus(row.getExecuteStatus());
             item.setSubmitTime(row.getSubmitTime());
             item.setFinishTime(row.getFinishTime());
             item.setExecuteMessage(myNormalizeExecuteMessage(row.getApprovalStatus(), row.getExecuteMessage()));
-            item.setFlowInstanceId(toId(row.getFlowInstanceId()));
+            item.setFlowInstanceId(flowInstanceId(processIds.get(item.getRequestId()), row.getFlowInstanceId()));
             item.setItemCount(row.getItemCount());
             rows.add(item);
         }
@@ -293,10 +284,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
     }
 
     private String mySearchLike(String value, String label) {
-        String search = submissionTrim(value);
+        String search = StringUtils.trimToEmpty(value);
         if (search.length() > 100) throw new ServiceException(label + "不能超过100字");
-        return search.isEmpty() ? null : "%" + search.toLowerCase(Locale.ROOT)
-                .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        return containsPattern(search);
     }
 
     /**
@@ -346,25 +336,73 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         Long currentUserId = myCurrentUserId();
         MasterChangeRequestApprovalDTO detailRow =
                 changeRequestMapper.selectMyRequestDetail(requestId, currentUserId);
+        MasterChangeRequestDetailRespVO detail = assembleRequestDetail(detailRow, true, null, null);
+        String processId = detail.getProcessInstanceId();
+        if ("0".equals(detail.getApprovalStatus()) && approvalHasText(processId)) {
+            detail.setCurrentNode(approvals.getCurrentNodeNames(Collections.singletonList(processId)).get(processId));
+        } else if ("1".equals(detail.getApprovalStatus())) {
+            String flowInstanceId = detail.getFlowInstanceId();
+            MasterChangeApprovalType approvalType = MasterChangeApprovalType.forRequest(
+                    detail.getChangeType(), detail.getChangeSource());
+            detail.setApprovedTime(flowInstanceId == null ? detail.getSubmitTime()
+                    : approvals.getApprovedTime(approvalType, requestId, flowInstanceId));
+        }
+        return detail;
+    }
+
+    /**
+     * 在读取申请快照前校验工作流实例和任务归属，只有办理入口需要返回申请人联系方式。
+     */
+    @Override
+    public MasterChangeRequestDetailRespVO getApprovalDetail(Long requestId, String processInstanceId,
+                                                             String taskId, boolean readOnly) {
+        MasterChangeRequestDO request = changeRequestMapper.selectById(requestId);
+        approvals.checkDetailAccess(request, processInstanceId, taskId, readOnly);
+        MasterChangeRequestApprovalDTO detailRow =
+                changeRequestMapper.selectMyRequestDetail(requestId, request.getApplicantId());
+        return assembleRequestDetail(detailRow, !readOnly, processInstanceId, null);
+    }
+
+    /**
+     * 为本人申请、流程审批和单条主数据历史组装同一份申请详情。
+     * 只使用与申请版本匹配的字段配置；模型不可用时仍保留原申请快照。
+     *
+     * @param detailRow 当前入口按查看权限查出的申请头
+     * @param includeApplicantContact 是否允许返回申请人电话
+     * @param verifiedProcessInstanceId 已通过鉴权的流程实例 ID，其他入口从工作流登记查询
+     * @param masterRecordId 单条主数据历史的记录范围；为空时返回申请的全部有效明细
+     * @return 与查看范围对应的申请详情，包含模型信息、申请快照和可见明细
+     */
+    private MasterChangeRequestDetailRespVO assembleRequestDetail(MasterChangeRequestApprovalDTO detailRow,
+                                                                  boolean includeApplicantContact, String verifiedProcessInstanceId, Long masterRecordId) {
         if (detailRow == null) throw new ServiceException("申请不存在或无权查看");
+        Long requestId = detailRow.getId();
         SysUser applicant = detailRow.getApplicantId() == null ? null
                 : sysUserService.selectUserById(detailRow.getApplicantId());
         MasterChangeRequestDetailRespVO detail = approvalToDetail(detailRow,
-                applicant == null ? null : applicant.getNickName());
+                applicant == null ? null : applicant.getNickName(), verifiedProcessInstanceId);
         detail.setModelId(toId(detailRow.getModelId()));
         detail.setInstanceId(toId(detailRow.getInstanceId()));
         detail.setChangeSource(detailRow.getChangeSource());
         detail.setFields(Collections.emptyList());
         detail.setFieldValueLabels(Collections.emptyMap());
-        detail.setApplicantPhone(applicant == null ? null : applicant.getPhonenumber());
+        if (includeApplicantContact && applicant != null) {
+            detail.setApplicantPhone(applicant.getPhonenumber());
+        }
         ModelPublishedRespDTO published = myPublishedModels(Collections.singletonList(detailRow.getModelId()))
                 .get(detailRow.getModelId());
-        if (published != null) detail.setModelName(published.getName());
+        if (published != null) {
+            detail.setModelName(published.getName());
+            detail.setModelCode(published.getCode());
+        }
         try {
             MasterModelRespDTO model = metadataService.getModel(detailRow.getInstanceId());
+            // 当前发布版本可能已变化，只有版本一致时才用它的字段和引用名称解释旧快照。
             if (java.util.Objects.equals(model.getModelId(), detailRow.getModelId())
                     && java.util.Objects.equals(model.getModelVersionId(), detailRow.getModelVersionId())) {
                 if (approvalHasText(model.getModelName())) detail.setModelName(model.getModelName());
+                if (approvalHasText(model.getModelCode())) detail.setModelCode(model.getModelCode());
+                detail.setModelVersion(model.getVersionNo());
                 detail.setFields(model.getFields());
                 detail.setFieldValueLabels(references.displayLabels(model));
             }
@@ -374,8 +412,14 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
         detail.setExecuteMessage(myNormalizeExecuteMessage(
                 detail.getApprovalStatus(), detail.getExecuteMessage()));
-        List<MasterChangeRequestItemRespVO> items =
-                changeRequestItemService.getApplicationItems(requestId);
+        // 主数据详情入口仅查询当前记录的快照，避免读取同一批次内的其他主数据。
+        List<MasterChangeRequestItemRespVO> items;
+        if (masterRecordId == null) {
+            items = changeRequestItemService.getApplicationItems(requestId);
+        } else {
+            items = changeRequestItemService.getApplicationItemsForRecord(requestId, masterRecordId).stream()
+                    .map(this::approvalToItem).collect(java.util.stream.Collectors.toList());
+        }
         for (MasterChangeRequestItemRespVO item : items) {
             item.setExecuteMessage(myNormalizeExecuteMessage(
                     detail.getApprovalStatus(), item.getExecuteMessage()));
@@ -401,7 +445,17 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
     @Transactional(rollbackFor = Exception.class)
     public void withdrawMyRequest(Long requestId) {
         Long applicantId = myCurrentUserId();
-        requireOwnedRequest(requestId, applicantId);
+        MasterChangeRequestDO request = requireOwnedRequest(requestId, applicantId);
+        if (!"0".equals(request.getStatus()) || !"0".equals(request.getExecuteStatus())) {
+            throw warning("申请当前状态无法撤回，请刷新后重试");
+        }
+        String reason = "申请人主动撤回";
+        MasterChangeApprovalType approvalType = MasterChangeApprovalType.forRequest(
+                request.getChangeType(), request.getChangeSource());
+        String processInstanceId = approvals.getProcessInstanceId(approvalType, requestId);
+        if (processInstanceId != null) {
+            approvals.cancel(approvalType, requestId, processInstanceId, reason);
+        }
         Date now = new Date();
         LambdaUpdateWrapper<MasterChangeRequestDO> update = new LambdaUpdateWrapper<>();
         update.eq(MasterChangeRequestDO::getId, requestId)
@@ -412,7 +466,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 .eq(MasterChangeRequestDO::getDelFlag, false)
                 .set(MasterChangeRequestDO::getStatus, "3")
                 .set(MasterChangeRequestDO::getFinishTime, now)
-                .set(MasterChangeRequestDO::getTerminateReason, "申请人主动撤回")
+                .set(MasterChangeRequestDO::getTerminateReason, reason)
                 .set(MasterChangeRequestDO::getExecuteMessage, null)
                 .set(MasterChangeRequestDO::getUpdateBy, String.valueOf(applicantId))
                 .setSql("UPDATER_ID = {0}", applicantId)
@@ -452,6 +506,20 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
         List<MasterChangeRequestItemDO> sourceItems = changeRequestItemService.getItemsForReapply(requestId);
         if (sourceItems.isEmpty()) throw new ServiceException("原申请没有可重新提交的明细");
+        if (MasterChangeApprovalType.forRequest(source.getChangeType(), source.getChangeSource())
+                == MasterChangeApprovalType.STATUS_CHANGE) {
+            String action = sourceItems.get(0).getChangeType();
+            if (sourceItems.stream().anyMatch(item -> !Objects.equals(action, item.getChangeType()))) {
+                throw warning("原申请包含不同的状态操作，请从主数据工作区重新发起申请");
+            }
+            MasterChangeRequestBatchSaveReqVO selection = new MasterChangeRequestBatchSaveReqVO();
+            selection.setAction(action);
+            selection.setApplyReason(source.getApplyReason());
+            selection.setRecordIds(sourceItems.stream().map(item -> toId(item.getMasterRecordId()))
+                    .collect(java.util.stream.Collectors.toList()));
+            return submitStatusChange(source.getInstanceId(), selection, false, applicantId,
+                    reapplyApplicantName(source, applicantId), source);
+        }
         List<Long> recordIds = sourceItems.stream().map(MasterChangeRequestItemDO::getMasterRecordId)
                 .filter(java.util.Objects::nonNull).distinct().collect(java.util.stream.Collectors.toList());
         lockAndCheckPendingMaintenance(source.getModelId(), recordIds);
@@ -462,43 +530,21 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             if (!java.util.Objects.equals(currentVersion, sourceItem.getCurrentVersionNo())) {
                 throw warning("主数据已发生变化，请从主数据工作区重新发起申请");
             }
-            Long pending = changeRequestItemService.getPendingCountForRecord(
-                    source.getModelId(), sourceItem.getMasterRecordId());
-            if (pending != null && pending > 0) {
-                throw warning(pendingMaintenanceMessage(source.getModelId(), sourceItem.getMasterRecordId()));
-            }
         }
-        SysUser user = sysUserService.selectUserById(applicantId);
-        String applicantName = user == null ? source.getApplicantName()
-                : (user.getNickName() == null || user.getNickName().trim().isEmpty()
-                    ? user.getUserName() : user.getNickName());
-        String requestNo = submissionRequestNo();
+        String applicantName = reapplyApplicantName(source, applicantId);
         MasterChangeRequestDO request = new MasterChangeRequestDO();
-        request.setRequestNo(requestNo);
+        request.setRequestNo(submissionRequestNo());
         request.setModelId(source.getModelId());
         request.setModelVersionId(source.getModelVersionId());
         request.setInstanceId(source.getInstanceId());
-        request.setExecutionId(UUID.randomUUID().toString().replace("-", ""));
         request.setSourceRequestId(source.getId());
         request.setChangeType(source.getChangeType());
         request.setChangeSource(source.getChangeSource());
         request.setRequestName(source.getRequestName());
-        request.setApplicantId(applicantId);
-        request.setApplicantName(submissionLimit(applicantName, 64));
         request.setApplyReason(source.getApplyReason());
-        request.setStatus("1");
-        request.setExecuteStatus("0");
-        request.setItemCount(sourceItems.size());
-        request.setSuccessItemCount(0);
-        request.setFailItemCount(0);
-        request.setSubmitTime(new Date());
-        request.setValidFlag(true);
-        request.setDelFlag(false);
-        request.setCreateBy(submissionLimit(applicantName, 32));
-        request.setCreatorId(applicantId);
-        request.setUpdateBy(submissionLimit(applicantName, 32));
-        request.setUpdatorId(applicantId);
-        request.setRemark("由申请 " + source.getRequestNo() + " 重新发起，审核通过后等待执行");
+        MasterChangeApprovalType approvalType = initializeRequest(request, applicantId, applicantName, sourceItems.size());
+        request.setRemark("由申请 " + source.getRequestNo() + " 重新发起"
+                + (approvalType == null ? "，审核通过后等待执行" : "，等待审批"));
         if (changeRequestMapper.insert(request) != 1 || request.getId() == null) {
             throw new ServiceException("重新建立申请失败");
         }
@@ -520,15 +566,46 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             newItems.add(item);
         }
         if (!changeRequestItemService.insertItems(newItems)) throw new ServiceException("重新建立申请明细失败");
-        executeTaskService.createPendingTask(request.getId());
-        return submissionResponse(request.getId(), requestNo, request.getRequestName(), sourceItems.size());
+        if (approvalType != null && approvalType.usesDraft()) return submitMaintenanceDraft(request.getId());
+        if (approvalType == MasterChangeApprovalType.BATCH_IMPORT) {
+            MasterChangeImportDO importRecord = importMapper.selectByRequestId(source.getId());
+            if (importRecord != null) {
+                importRecord.setId(null);
+                insertImportRecord(importRecord, request);
+            }
+        }
+        return submitOrEnqueue(request, approvalType);
     }
 
+    private String reapplyApplicantName(MasterChangeRequestDO source, Long applicantId) {
+        SysUser user = sysUserService.selectUserById(applicantId);
+        if (user == null) return source.getApplicantName();
+        return approvalHasText(user.getNickName()) ? user.getNickName() : user.getUserName();
+    }
+
+    /**
+     * 只读查询当前申请人名下的有效申请，不获取行锁。
+     */
     private MasterChangeRequestDO requireOwnedRequest(Long requestId, Long applicantId) {
+        return requireOwnedRequest(requestId, applicantId, false);
+    }
+
+    /**
+     * 校验申请有效性和申请人归属。修改申请状态前可在事务内锁定同一行，避免并发提交。
+     *
+     * @param requestId 维护申请主键，不是流程实例 ID
+     * @param applicantId 当前登录用户 ID，必须与原申请人一致
+     * @param lock 是否在查询时获取申请行锁
+     * @return 已确认有效且属于该申请人的申请记录
+     */
+    private MasterChangeRequestDO requireOwnedRequest(Long requestId, Long applicantId, boolean lock) {
         if (requestId == null || requestId <= 0) {
             throw new ServiceException("申请ID无效", HttpStatus.BAD_REQUEST);
         }
-        MasterChangeRequestDO request = changeRequestMapper.selectById(requestId);
+        MasterChangeRequestDO request = lock
+                ? changeRequestMapper.selectOne(new LambdaQueryWrapper<MasterChangeRequestDO>()
+                .eq(MasterChangeRequestDO::getId, requestId).last("FOR UPDATE"))
+                : changeRequestMapper.selectById(requestId);
         if (request == null || !Boolean.TRUE.equals(request.getValidFlag()) || Boolean.TRUE.equals(request.getDelFlag())) {
             throw new ServiceException("申请不存在或已失效", HttpStatus.NOT_FOUND);
         }
@@ -544,27 +621,32 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return id;
     }
 
+    /**
+     * 审批中尚无最终执行结果，隐藏可能残留的执行说明。
+     */
     private String myNormalizeExecuteMessage(String approvalStatus, String value) {
         return "0".equals(approvalStatus) ? null : value;
     }
 
-    // 模型和记录维度的申请审批查询
-    private static final Set<String> APPROVAL_STATUSES = new HashSet<>(Arrays.asList("0", "1", "2", "3", "4"));
-    private static final Set<String> APPROVAL_CHANGE_TYPES = new HashSet<>(Arrays.asList(
-            "CREATE", "UPDATE", "BATCH_UPDATE", "BATCH_IMPORT", "STATUS_CHANGE", "VERSION_RESTORE"));
-
-    /** 仅返回当前记录实际关联的直接维护申请，批量申请用 EXISTS 去重。 */
+    /**
+     * 仅返回当前记录实际关联的直接维护申请，批量申请用 EXISTS 去重。
+     */
     @Override
     public MasterRecordRequestPageRespVO getRecordApprovalPage(Long instanceId, Long masterDataId,
-                                                                  MasterChangePageReqVO reqVO) {
+                                                               MasterRecordRequestPageReqVO reqVO) {
         Long modelId = approvalCheckedRecordModelId(instanceId, masterDataId);
+        String processKeyword = approvalProcessKeyword(reqVO == null ? null : reqVO.getRequestNo());
         int page = reqVO == null || reqVO.getPageNum() == null ? 1 : Math.max(1, reqVO.getPageNum());
         int size = reqVO == null || reqVO.getPageSize() == null ? 10
                 : Math.max(1, Math.min(100, reqVO.getPageSize()));
         try {
             MasterRecordRequestPageRespVO response = new MasterRecordRequestPageRespVO();
+            // 申请编号来自工作流，按编号搜索要先找出命中的申请主键，再分页才能得到正确总数。
+            Map<String, String> matchedProcesses = processKeyword.isEmpty() ? null : approvalProcessIds(
+                    changeRequestMapper.selectRecordProcessCandidates(modelId, masterDataId, reqVO));
             IPage<MasterChangeRequestApprovalDTO> dataPage = changeRequestMapper.selectRecordApprovalPage(
-                    new Page<>(page, size), modelId, masterDataId, reqVO);
+                    new Page<>(page, size), modelId, masterDataId,
+                    matchedProcesses == null ? null : matchingRequestGroups(matchedProcesses, processKeyword), reqVO);
             response.setTotal(dataPage.getTotal());
             if (response.getTotal() == 0L) {
                 response.setRows(Collections.emptyList());
@@ -572,13 +654,25 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             }
             List<MasterChangeRequestRespVO> result = new ArrayList<>();
             Map<Long, SysUser> applicants = new HashMap<>();
+            // 有编号筛选时复用匹配结果；无筛选时只查当前页的流程，避免遍历全部历史。
+            Map<String, String> processIds = matchedProcesses != null ? matchedProcesses : approvalProcessIds(dataPage.getRecords());
+            List<String> pendingIds = dataPage.getRecords().stream()
+                    .filter(row -> "0".equals(row.getStatus()))
+                    .map(row -> processIds.get(toId(row.getId()))).filter(this::approvalHasText)
+                    .collect(java.util.stream.Collectors.toList());
+            Map<String, String> currentNodes = approvals.getCurrentNodeNames(pendingIds);
             for (MasterChangeRequestApprovalDTO row : dataPage.getRecords()) {
                 Long applicantId = row.getApplicantId();
                 if (applicantId != null && !applicants.containsKey(applicantId)) {
                     applicants.put(applicantId, sysUserService.selectUserById(applicantId));
                 }
                 SysUser applicant = applicants.get(applicantId);
-                result.add(approvalToRow(row, applicant == null ? null : applicant.getNickName()));
+                String processId = processIds.get(toId(row.getId()));
+                MasterChangeRequestRespVO item = approvalToRow(row,
+                        applicant == null ? null : applicant.getNickName(), processId);
+                item.setApplicantId(toId(applicantId));
+                if (processId != null) item.setCurrentNode(currentNodes.get(processId));
+                result.add(item);
             }
             response.setRows(result);
             return response;
@@ -590,7 +684,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
     }
 
-    /** 返回申请头信息，但申请明细严格限定为当前主数据，避免批量申请泄露其他记录。 */
+    /**
+     * 返回申请头信息，但申请明细严格限定为当前主数据，避免批量申请泄露其他记录。
+     */
     @Override
     public MasterChangeRequestDetailRespVO getRecordApprovalDetail(Long instanceId, Long masterDataId, Long requestId) {
         if (requestId == null || requestId <= 0) throw new ServiceException("审批申请ID格式无效");
@@ -599,16 +695,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             MasterChangeRequestApprovalDTO request = changeRequestMapper.selectRecordApprovalDetail(
                     modelId, masterDataId, requestId);
             if (request == null) throw new ServiceException("当前主数据无此维护审批申请");
-            SysUser applicant = request.getApplicantId() == null ? null
-                    : sysUserService.selectUserById(request.getApplicantId());
-            MasterChangeRequestDetailRespVO response = approvalToDetail(request,
-                    applicant == null ? null : applicant.getNickName());
-            List<MasterChangeRequestItemQueryDTO> rows = changeRequestItemService.getApplicationItemsForRecord(
-                    requestId, masterDataId);
-            List<MasterChangeRequestItemRespVO> items = new ArrayList<>();
-            for (MasterChangeRequestItemQueryDTO row : rows) items.add(approvalToItem(row));
-            response.setItems(items);
-            return response;
+            return assembleRequestDetail(request, false, null, masterDataId);
         } catch (ServiceException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -618,6 +705,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
     }
 
+    /**
+     * 确认记录确实存在于指定发布实例的权威表中，再使用所属模型 ID 查询关联申请。
+     */
     private Long approvalCheckedRecordModelId(Long instanceId, Long masterDataId) {
         if (masterDataId == null || masterDataId <= 0) throw new ServiceException("主数据ID格式无效");
         MasterModelRespDTO model = metadataService.getModel(instanceId);
@@ -629,7 +719,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
      * 分页查询当前模型的维护审批申请。
      *
      * @param instanceId 模型物化实例 ID
-     * @param req 查询参数
+     * @param req        查询参数
      * @return 当前模型的审批申请分页列表及统计信息
      */
     @Override
@@ -647,10 +737,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             if (!APPROVAL_STATUSES.contains(status)) throw new ServiceException("无效的审批状态");
             query.setApprovalStatus(status);
         }
-        if (approvalHasText(req.getRequestName())) {
-            query.setRequestNameLike("%" + approvalEscapeLike(
-                    req.getRequestName().trim().toLowerCase(Locale.ROOT)) + "%");
-        }
+        query.setRequestNameLike(containsPattern(StringUtils.trimToEmpty(req.getRequestName())));
         if (approvalHasText(req.getMasterDataId())) {
             try {
                 query.setMasterDataId(Long.valueOf(req.getMasterDataId().trim()));
@@ -658,12 +745,8 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 throw new ServiceException("主数据ID格式无效");
             }
         }
-        if (approvalHasText(req.getTreeId())) {
-            query.setCategoryRecordIdBatches(approvalBatches(
-                    dataService.getCategoryDescendantIds(instanceId, req.getTreeId())));
-        }
-
         try {
+            applyApprovalRecordFilters(instanceId, model, req, query);
             MasterChangeRequestPageRespVO response = approvalSummary(model.getModelId());
             int pageNum = req.getPageNum() == null ? 1 : Math.max(1, req.getPageNum());
             int pageSize = req.getPageSize() == null ? 10 : Math.max(1, Math.min(100, req.getPageSize()));
@@ -675,8 +758,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 return response;
             }
             List<MasterChangeRequestApprovalDTO> rows = dataPage.getRecords();
+            Map<String, String> processIds = approvalProcessIds(rows);
             Map<Long, SysUser> applicants = new HashMap<>();
-            Map<Long, String> targets = pageTargetSummaries(rows);
+            Map<Long, List<MasterChangeRequestItemQueryDTO>> itemsByRequest = pageApprovalItems(rows);
             List<MasterChangeRequestRespVO> result = new ArrayList<>();
             for (MasterChangeRequestApprovalDTO row : rows) {
                 Long applicantId = row.getApplicantId();
@@ -684,8 +768,14 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                     applicants.put(applicantId, sysUserService.selectUserById(applicantId));
                 }
                 SysUser applicant = applicants.get(applicantId);
-                MasterChangeRequestRespVO item = approvalToRow(row, applicant == null ? null : applicant.getNickName());
-                item.setTargetSummary(targets.getOrDefault(row.getId(), "—"));
+                MasterChangeRequestRespVO item = approvalToRow(row, applicant == null ? null : applicant.getNickName(),
+                        processIds.get(toId(row.getId())));
+                item.setApplicantId(toId(applicantId));
+                List<MasterChangeRequestItemQueryDTO> items =
+                        itemsByRequest.getOrDefault(row.getId(), Collections.emptyList());
+                item.setMasterDataIds(items.stream().map(MasterChangeRequestItemQueryDTO::getRecordId)
+                        .filter(Objects::nonNull).distinct().map(this::toId).collect(java.util.stream.Collectors.toList()));
+                item.setTargetSummary(MasterTargetSummaryFormatter.format(row.getChangeType(), items));
                 result.add(item);
             }
             response.setRows(result);
@@ -698,7 +788,35 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
     }
 
-    /** 分类分支记录 ID 每 500 个一批，避免单个 IN 参数过多。 */
+    /**
+     * 在权威表上匹配名称和来源，再用记录 ID 筛选审批申请。
+     */
+    private void applyApprovalRecordFilters(Long instanceId, MasterModelRespDTO model, MasterChangeRequestPageReqVO req,
+                                            MasterChangeRequestQueryDTO query) {
+        Set<Long> recordIds = approvalHasText(req.getTreeId())
+                ? dataService.getCategoryDescendantIds(instanceId, req.getTreeId()) : null;
+        String dataSource = approvalHasText(req.getDataSource()) ? req.getDataSource().trim() : null;
+        if (approvalHasText(req.getMasterDataName()) || dataSource != null) {
+            MasterDataQueryDTO condition = new MasterDataQueryDTO();
+            condition.setColumnMappings(model.getColumnMappings());
+            condition.setCategoryIds(recordIds);
+            if (query.getMasterDataId() != null)
+                condition.setRecordIds(Collections.singletonList(query.getMasterDataId()));
+            if (approvalHasText(req.getMasterDataName())) {
+                condition.setName(req.getMasterDataName().trim());
+                condition.setNameColumn(model.getFields().stream().filter(field -> Boolean.TRUE.equals(field.getNameField()))
+                        .map(MasterFieldRespDTO::getCode).findFirst()
+                        .orElseThrow(() -> new ServiceException("模型缺少主数据名称字段")));
+            }
+            recordIds = dataQueryRepository.selectApprovalRecordIds(model.getDatasourceId(),
+                    MaintenanceData.table(model), condition, dataSource);
+        }
+        if (recordIds != null) query.setRecordIdBatches(approvalBatches(recordIds));
+    }
+
+    /**
+     * 匹配的 ID 每 500 个一批。未命中时用不可能的 ID 占位，避免空条件查出所有申请。
+     */
     private List<List<Long>> approvalBatches(Set<Long> recordIds) {
         List<Long> ids = new ArrayList<>(recordIds);
         List<List<Long>> result = new ArrayList<>();
@@ -713,30 +831,21 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return result;
     }
 
-    /** 只查询当前页申请的有效明细，避免逐行读取详情造成 N+1 查询。 */
-    Map<Long, String> pageTargetSummaries(List<MasterChangeRequestApprovalDTO> requests) {
-        if (requests.isEmpty()) return Collections.emptyMap();
-        List<Long> ids = new ArrayList<>();
-        for (MasterChangeRequestApprovalDTO request : requests) ids.add(request.getId());
-        List<MasterChangeRequestItemQueryDTO> itemRows = changeRequestItemService.getItemsForRequests(ids);
-        Map<Long, List<MasterChangeRequestItemQueryDTO>> grouped = new HashMap<>();
-        for (MasterChangeRequestItemQueryDTO item : itemRows) {
-            grouped.computeIfAbsent(item.getRequestId(), key -> new ArrayList<>()).add(item);
-        }
-        Map<Long, String> summaries = new HashMap<>();
-        for (MasterChangeRequestApprovalDTO request : requests) {
-            long approvalId = request.getId();
-            summaries.put(approvalId, MasterTargetSummaryFormatter.format(
-                    request.getChangeType(), grouped.get(approvalId)));
-        }
-        return summaries;
+    /**
+     * 只查询当前页申请的有效明细，避免逐行读取详情造成 N+1 查询。
+     */
+    private Map<Long, List<MasterChangeRequestItemQueryDTO>> pageApprovalItems(List<MasterChangeRequestApprovalDTO> requests) {
+        List<Long> ids = requests.stream().map(MasterChangeRequestApprovalDTO::getId)
+                .collect(java.util.stream.Collectors.toList());
+        return changeRequestItemService.getItemsForRequests(ids).stream()
+                .collect(java.util.stream.Collectors.groupingBy(MasterChangeRequestItemQueryDTO::getRequestId));
     }
 
     /**
      * 查询当前模型中的指定申请详情。
      *
      * @param instanceId 模型物化实例 ID
-     * @param requestId 变更申请 ID
+     * @param requestId  变更申请 ID
      * @return 申请详情及有效申请明细
      */
     @Override
@@ -760,6 +869,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
     }
 
+    /**
+     * 按模型汇总有效申请数量。全部数量还包括撤回、终止等未单列的状态。
+     */
     private MasterChangeRequestPageRespVO approvalSummary(Long modelId) {
         MasterChangeRequestPageRespVO response = new MasterChangeRequestPageRespVO();
         response.setPendingCount(0L);
@@ -778,10 +890,46 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return response;
     }
 
-    private MasterChangeRequestRespVO approvalToRow(MasterChangeRequestApprovalDTO row, String applicantName) {
+    /**
+     * 按维护操作类型批量查询业务申请 ID 对应的流程实例 ID，供编号筛选和列表展示复用。
+     */
+    private Map<String, String> approvalProcessIds(List<MasterChangeRequestApprovalDTO> rows) {
+        return approvals.getProcessInstanceIds(rows,
+                MasterChangeRequestApprovalDTO::getChangeType, MasterChangeRequestApprovalDTO::getId);
+    }
+
+    /**
+     * 规范化流程编号查询词。去除首尾空白后限制为 100 个字符，并统一大小写进行字面匹配。
+     */
+    private String approvalProcessKeyword(String value) {
+        String keyword = StringUtils.trimToEmpty(value);
+        if (keyword.length() > 100) throw new ServiceException("申请编号不能超过100字");
+        return keyword.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * 按流程实例 ID 在有权查询的申请中筛选，统计和分页共用相同的结果。
+     */
+    private List<List<Long>> matchingRequestGroups(Map<String, String> processIds, String keyword) {
+        Set<Long> matches = new HashSet<>();
+        processIds.forEach((requestId, processId) -> {
+            if (approvalHasText(processId) && processId.toLowerCase(Locale.ROOT).contains(keyword)) {
+                matches.add(Long.valueOf(requestId));
+            }
+        });
+        return approvalBatches(matches);
+    }
+
+    // 审批列表及详情的申请编号与字段映射
+
+    /**
+     * 将申请头转换为审批列表行，使用流程编号作为展示编号，历史流程号仅用于兼容跳转。
+     */
+    private MasterChangeRequestRespVO approvalToRow(MasterChangeRequestApprovalDTO row, String applicantName,
+                                                    String processInstanceId) {
         MasterChangeRequestRespVO item = new MasterChangeRequestRespVO();
         item.setRequestId(toId(row.getId()));
-        item.setRequestNo(row.getRequestNo());
+        item.setRequestNo(processInstanceId);
         item.setRequestName(row.getRequestName());
         item.setChangeType(row.getChangeType());
         item.setApplicantName(approvalHasText(applicantName) ? applicantName : null);
@@ -789,22 +937,40 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         item.setFinishTime(row.getFinishTime());
         item.setApprovalStatus(row.getStatus());
         item.setExecuteStatus(row.getExecuteStatus());
-        item.setFlowInstanceId(toId(row.getFlowInstanceId()));
+        item.setFlowInstanceId(flowInstanceId(processInstanceId, row.getFlowInstanceId()));
         item.setItemCount(row.getItemCount());
         return item;
     }
 
+    /**
+     * 从业务入口读取申请头，流程编号通过工作流登记解析。
+     */
     private MasterChangeRequestDetailRespVO approvalToDetail(MasterChangeRequestApprovalDTO row, String applicantName) {
+        return approvalToDetail(row, applicantName, null);
+    }
+
+    /**
+     * 组装不含明细的申请头。优先复用已经核验的流程实例，只有草稿沿用业务申请单号。
+     */
+    private MasterChangeRequestDetailRespVO approvalToDetail(MasterChangeRequestApprovalDTO row, String applicantName,
+                                                             String verifiedProcessInstanceId) {
         MasterChangeRequestDetailRespVO item = new MasterChangeRequestDetailRespVO();
         item.setRequestId(toId(row.getId()));
-        item.setRequestNo(row.getRequestNo());
         item.setRequestName(row.getRequestName());
         item.setChangeType(row.getChangeType());
         item.setApprovalStatus(row.getStatus());
         item.setExecuteStatus(row.getExecuteStatus());
         item.setApplicantName(approvalHasText(applicantName) ? applicantName : null);
         item.setApplyReason(row.getApplyReason());
-        item.setFlowInstanceId(toId(row.getFlowInstanceId()));
+        String processInstanceId = verifiedProcessInstanceId;
+        if (processInstanceId == null) {
+            processInstanceId = approvals.getProcessInstanceId(
+                    MasterChangeApprovalType.forRequest(row.getChangeType(), row.getChangeSource()), row.getId());
+        }
+        item.setProcessInstanceId(processInstanceId);
+        item.setRequestNo(MasterChangeApprovalService.DRAFT_STATUS.equals(row.getStatus())
+                ? row.getRequestNo() : processInstanceId);
+        item.setFlowInstanceId(flowInstanceId(processInstanceId, row.getFlowInstanceId()));
         item.setItemCount(row.getItemCount());
         item.setSuccessItemCount(row.getSuccessItemCount());
         item.setFailItemCount(row.getFailItemCount());
@@ -815,6 +981,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return item;
     }
 
+    /**
+     * 将审批明细转为只读快照，同时保留原记录和执行结果的主数据 ID。
+     */
     private MasterChangeRequestItemRespVO approvalToItem(MasterChangeRequestItemQueryDTO row) {
         MasterChangeRequestItemRespVO item = new MasterChangeRequestItemRespVO();
         item.setItemId(toId(row.getId()));
@@ -837,30 +1006,48 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return value == null ? null : String.valueOf(value);
     }
 
+    /**
+     * 优先返回工作流登记的实例 ID；没有登记时兼容旧申请保存的数值流程号。
+     */
+    private String flowInstanceId(String processInstanceId, Long legacyId) {
+        return processInstanceId == null ? toId(legacyId) : processInstanceId;
+    }
+
     private boolean approvalHasText(String value) {
         return value != null && !value.trim().isEmpty();
     }
 
-    private String approvalEscapeLike(String value) {
-        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    /**
+     * 对应 Mapper 中的 ESCAPE '!'，把用户输入的通配符按字面量匹配。
+     */
+    private String containsPattern(String value) {
+        return value.isEmpty() ? null : "%" + value.toLowerCase(Locale.ROOT)
+                .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
-    // 单条维护申请预校验
     /**
      * 只读校验单条维护申请。
      *
      * @param instanceId 模型物化实例 ID
-     * @param request 业务请求参数
+     * @param request    业务请求参数
      * @return 校验结果及问题明细
      */
     @Override
     public MasterChangeValidateRespVO validateMaintenance(Long instanceId,
-            MasterChangeRequestSaveReqVO request) {
+                                                          MasterChangeRequestSaveReqVO request) {
         return validateMaintenance(instanceId, request, true);
     }
 
+    /**
+     * 按新增、修改或状态操作分派校验，返回字段级错误，不写入正式数据。
+     *
+     * @param instanceId 存放目标主数据的模型物化实例 ID
+     * @param request 单条维护的操作类型、目标记录和提交值
+     * @param allowUnassignedAutomatic 新增预校验时允许自动编码尚未分配，正式生成后必须重新校验
+     * @return 单条申请的校验结果及各字段的失败原因
+     */
     private MasterChangeValidateRespVO validateMaintenance(Long instanceId,
-            MasterChangeRequestSaveReqVO request, boolean allowUnassignedAutomatic) {
+                                                           MasterChangeRequestSaveReqVO request, boolean allowUnassignedAutomatic) {
         if (request == null) throw new ServiceException("申请内容不能为空");
         MasterModelRespDTO model = metadataService.getModel(instanceId);
         MasterChangeValidateRespVO response = new MasterChangeValidateRespVO();
@@ -874,15 +1061,18 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             response.setValid(false);
             return response;
         }
+        // 单条状态变更沿用批量入口的权限和状态流转规则，不按普通字段修改处理。
         if (lifecycle) {
-            maintenanceValidateLifecycle(model, instanceId, request, errors);
-            response.setValid(errors.isEmpty());
-            return response;
+            StatusSelection status = validateStatusSelection(model, singleStatusSelection(request), myCurrentUserId());
+            MasterChangeValidateRespVO validation = singleStatusValidation(status.validation);
+            validation.getErrors().putAll(singleStatusInputErrors(request));
+            validation.setValid(validation.getErrors().isEmpty());
+            return validation;
         }
         Long recordId = null;
         Map<String, Object> original = null;
         if (update) {
-            recordId = maintenanceParseId(request.getRecordId());
+            recordId = parsePositiveId(request.getRecordId());
             if (recordId == null) {
                 errors.put("recordId", "主数据ID格式无效");
             } else {
@@ -890,13 +1080,13 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 if (!"1".equals(String.valueOf(original.get("STATUS")))) {
                     errors.put("recordId", "只有生效状态的主数据可修改");
                 }
-                Long pending = changeRequestItemService.getPendingCountForRecord(
-                        model.getModelId(), recordId);
-                if (pending != null && pending > 0) {
-                    errors.put("recordId", pendingMaintenanceMessage(model.getModelId(), recordId));
+                List<MasterChangeRequestItemQueryDTO> pending = changeRequestMapper.selectPendingRecordRequests(
+                        model.getModelId(), Collections.singletonList(recordId));
+                if (pending != null && !pending.isEmpty()) {
+                    errors.put("recordId", pendingMaintenanceMessage(pending.get(0)));
                 }
             }
-        } else if (create && !maintenanceTrim(request.getRecordId()).isEmpty()) {
+        } else if (approvalHasText(request.getRecordId())) {
             errors.put("recordId", "新增申请不能指定来源主数据ID");
         }
         Map<String, String> values = request.getValues();
@@ -908,82 +1098,96 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                     .filter(Objects::nonNull)
                     .filter(code -> automaticFields.contains(code.toUpperCase(Locale.ROOT)))
                     .forEach(code -> errors.put(code, "自动编码字段由模型编码方案维护，不允许修改"));
-        }
-        if (create) {
-            if (!"NORMAL".equalsIgnoreCase(model.getModelType())
-                    && !"CATEGORY".equalsIgnoreCase(model.getModelType())) {
-                errors.put("mode", "当前模型类型不支持单条新增");
-            }
-            if (!errors.isEmpty()) {
-                response.setValid(false);
-                return response;
-            }
+        } else {
+            if (!errors.isEmpty()) return response;
             values = allowUnassignedAutomatic
                     ? maintenanceValidator.withDefaultsForCreate(model, values)
                     : maintenanceValidator.withDefaults(model, values);
-            errors.putAll(maintenanceValidator.validate(model, values, null, allowUnassignedAutomatic));
-            maintenanceValidateParent(model, instanceId, request.getParentId(), null, errors);
-            submodelService.validateChanges(instanceId, model, mode, null, request.getSubmodelChanges(), errors);
-            response.setValid(errors.isEmpty());
-            return response;
         }
-        if (recordId != null && original != null) {
-            Map<String, String> effectiveValues = submissionBusinessSnapshot(model, original);
-            effectiveValues.putAll(values);
-            errors.putAll(maintenanceValidator.validate(model, effectiveValues, recordId));
+        if (create || recordId != null) {
+            errors.putAll(validateMaintenanceValues(model, recordId, original, values, allowUnassignedAutomatic));
+            if (errors.containsKey("mode")) return response;
         }
-        maintenanceValidateParent(model, instanceId, request.getParentId(), update ? recordId : null, errors);
-        submodelService.validateChanges(instanceId, model, mode, update ? recordId : null,
-                request.getSubmodelChanges(), errors);
+        maintenanceValidateParent(model, instanceId, request.getParentId(), recordId, errors);
+        submodelService.validateChanges(instanceId, model, mode, recordId, request.getSubmodelChanges(), errors);
         response.setValid(errors.isEmpty());
         return response;
     }
 
-    private void maintenanceValidateLifecycle(MasterModelRespDTO model, Long instanceId,
-            MasterChangeRequestSaveReqVO request, Map<String, String> errors) {
-        Long recordId = maintenanceParseId(request.getRecordId());
-        if (recordId == null) {
-            errors.put("recordId", "主数据ID格式无效");
-        } else {
-            Map<String, Object> row = dataService.getRecord(instanceId, recordId);
-            if (MasterLifecycleRules.target(request.getMode(), String.valueOf(row.get("STATUS"))) == null) {
-                errors.put("mode", "当前生命周期不允许此状态操作");
-            }
-            Long pending = changeRequestItemService.getPendingCountForRecord(
-                    model.getModelId(), recordId);
-            if (pending != null && pending > 0) errors.put("recordId", pendingMaintenanceMessage(model.getModelId(), recordId));
+    /**
+     * 单条维护和文件导入共用字段规则。新增校验补齐默认值后的数据，修改校验合并后的完整记录。
+     *
+     * @param model 当前发布的模型及业务字段
+     * @param recordId 已核实的修改目标 ID，新增时为空
+     * @param original 本次校验读取的原记录，仅修改时使用
+     * @param values 待新增的值或本次修改的字段
+     * @param allowUnassignedAutomatic 新增预校验时允许尚未生成自动编码
+     * @return 字段校验错误，空映射表示通过
+     */
+    private Map<String, String> validateMaintenanceValues(MasterModelRespDTO model, Long recordId,
+                                                          Map<String, Object> original, Map<String, String> values,
+                                                          boolean allowUnassignedAutomatic) {
+        if (recordId != null) {
+            // 显式提交的空值表示清空，只有未提交的字段才保留原值。
+            Map<String, String> effectiveValues = submissionBusinessSnapshot(model, original);
+            effectiveValues.putAll(values);
+            return maintenanceValidator.validate(model, effectiveValues, recordId);
         }
-        if (request.getValues() != null && !request.getValues().isEmpty()) {
-            errors.put("values", "状态申请不能修改业务字段");
+        if (!"NORMAL".equalsIgnoreCase(model.getModelType()) && !"CATEGORY".equalsIgnoreCase(model.getModelType())) {
+            return Collections.singletonMap("mode", "当前模型类型不支持单条新增");
         }
+        return maintenanceValidator.validate(model, values, null, allowUnassignedAutomatic);
+    }
+
+    private MasterChangeRequestBatchSaveReqVO singleStatusSelection(MasterChangeRequestSaveReqVO request) {
+        MasterChangeRequestBatchSaveReqVO selection = new MasterChangeRequestBatchSaveReqVO();
+        selection.setAction(request.getMode());
+        selection.setRecordIds(Collections.singletonList(request.getRecordId()));
+        selection.setApplyReason(request.getApplyReason());
+        selection.setValues(request.getValues());
+        return selection;
+    }
+
+    private Map<String, String> singleStatusInputErrors(MasterChangeRequestSaveReqVO request) {
+        Map<String, String> errors = new LinkedHashMap<>();
         if (request.getSubmodelChanges() != null && !request.getSubmodelChanges().isEmpty()) {
             errors.put("submodelChanges", "状态申请不能修改子模型数据");
         }
-        if (!maintenanceTrim(request.getParentId()).isEmpty()) errors.put("parentId", "状态申请不能修改父级节点");
-        String reason = maintenanceTrim(request.getApplyReason());
-        if (reason.isEmpty()) errors.put("applyReason", "请输入申请原因");
-        else if (reason.codePointCount(0, reason.length()) > 500) {
-            errors.put("applyReason", "申请原因不能超过500字");
-        }
+        if (approvalHasText(request.getParentId())) errors.put("parentId", "状态申请不能修改父级节点");
+        return errors;
     }
 
+    private MasterChangeValidateRespVO singleStatusValidation(MasterChangeBatchValidateRespVO batch) {
+        MasterChangeValidateRespVO response = new MasterChangeValidateRespVO();
+        response.getErrors().putAll(batch.getErrors());
+        if (response.getErrors().isEmpty() && !batch.getRows().isEmpty()) {
+            response.getErrors().putAll(batch.getRows().get(0).getErrors());
+        }
+        response.setValid(batch.isValid());
+        return response;
+    }
+
+    /**
+     * 普通模型不允许指定父级；分类模型只能选取存在且生效的节点，同时禁止选取自身和后代形成环。
+     */
     private void maintenanceValidateParent(MasterModelRespDTO model, Long instanceId, String parent,
-            Long recordId, Map<String, String> errors) {
+                                           Long recordId, Map<String, String> errors) {
         if (!"CATEGORY".equals(model.getModelType())) {
-            if (!maintenanceTrim(parent).isEmpty()) errors.put("parentId", "普通模型不能设置父级节点");
+            if (approvalHasText(parent)) errors.put("parentId", "普通模型不能设置父级节点");
             return;
         }
         if (model.getColumnMappings() == null || !model.getColumnMappings().containsKey("CATEGORY_ID")) {
             errors.put("parentId", "分类模型父级字段绑定不完整，请检查模型发布配置");
             return;
         }
-        if (maintenanceTrim(parent).isEmpty()) return;
-        Long parentId = maintenanceParseId(parent);
+        if (!approvalHasText(parent)) return;
+        Long parentId = parsePositiveId(parent);
         if (parentId == null) {
             errors.put("parentId", "父级节点ID格式无效");
             return;
         }
         List<MasterTreeNodeRespVO> tree = dataService.getTree(instanceId);
+        // 移动分类时排除当前节点及其整棵子树，防止把节点挂到自己的后代下面。
         Set<String> forbidden = new HashSet<>();
         if (recordId != null) maintenanceCollectDescendants(maintenanceFind(tree, String.valueOf(recordId)), forbidden);
         if (forbidden.contains(String.valueOf(parentId))) errors.put("parentId", "不能选择当前节点或其后代作为父级");
@@ -1015,25 +1219,19 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         for (MasterTreeNodeRespVO child : node.getChildren()) maintenanceCollectDescendants(child, ids);
     }
 
-    private Long maintenanceParseId(String text) {
+    /**
+     * 将表单或导入行中的主数据 ID 转成正整数，格式不合法时由调用处标注对应的字段错误。
+     */
+    private Long parsePositiveId(String text) {
+        if (text == null) return null;
         try {
-            long id = Long.parseLong(maintenanceTrim(text));
+            long id = Long.parseLong(text.trim());
             return id > 0 ? id : null;
         } catch (NumberFormatException ex) {
             return null;
         }
     }
 
-    private String maintenanceTrim(Object value) {
-        return value == null ? "" : String.valueOf(value).trim();
-    }
-
-    // 批量维护申请预校验
-    private static final int MAX_ROWS = 500;
-    private static final Pattern BATCH_IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_$]*");
-    private static final DateTimeFormatter BATCH_DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
-    @Transactional(readOnly = true)
     /**
      * 只读校验整批维护申请；提交时在写事务中再次校验。
      *
@@ -1041,58 +1239,210 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
      * @param request 业务请求参数
      * @return 校验结果及问题明细
      */
+    @Transactional(readOnly = true)
     @Override
     public MasterChangeBatchValidateRespVO validateBatch(Long instanceId, MasterChangeRequestBatchSaveReqVO request) {
-        return validateBatch(instanceId, request, myCurrentUserId());
+        Long applicantId = myCurrentUserId();
+        if (request == null) throw new ServiceException("批量申请内容不能为空");
+        return validateBatch(metadataService.getModel(instanceId), request, applicantId, new LinkedHashMap<>());
     }
 
-    private MasterChangeBatchValidateRespVO validateBatch(Long instanceId,
-            MasterChangeRequestBatchSaveReqVO request, Long applicantId) {
-        if (request == null) throw new ServiceException("批量申请内容不能为空");
-        maintenanceValidator.validateApplicant(applicantId, request.getMode());
-        MasterModelRespDTO model = metadataService.getModel(instanceId);
+    /**
+     * 预校验与正式提交共用同一批量校验入口，按操作类型分派并汇总行错误。
+     *
+     * @param model 当前发布实例的模型、业务字段和物理列映射
+     * @param request 批量修改、文件导入或状态变更的待校验内容
+     * @param applicantId 本次校验使用的数据权限主体
+     * @param records 批量修改和导入共用的原记录，供本次提交制作变更前快照
+     * @return 批次错误和按输入顺序排列的逐行结果
+     */
+    private MasterChangeBatchValidateRespVO validateBatch(MasterModelRespDTO model,
+                                                          MasterChangeRequestBatchSaveReqVO request,
+                                                          Long applicantId, Map<Long, Map<String, Object>> records) {
+        String mode = request.getMode();
+        if ("BATCH_STATUS".equals(mode)) return validateStatusSelection(model, request, applicantId).validation;
+
+        maintenanceValidator.validateApplicant(applicantId, mode);
         MasterChangeBatchValidateRespVO result = new MasterChangeBatchValidateRespVO();
-        String reason = request.getApplyReason() == null ? "" : request.getApplyReason().trim();
+        validateBatchReason(StringUtils.trimToEmpty(request.getApplyReason()), result);
+
+        if ("BATCH_UPDATE".equals(mode)) {
+            batchValidateUpdate(model, request, result, records);
+        } else if ("BATCH_IMPORT".equals(mode)) {
+            batchValidateImport(model, request, applicantId, result, records);
+        } else {
+            result.getErrors().put("mode", "不支持的批量申请类型");
+        }
+        completeBatchValidation(result);
+        return result;
+    }
+
+    /**
+     * 按 Unicode 码点检查批量申请原因，避免将一个补充字符计作两个字。
+     */
+    private void validateBatchReason(String reason, MasterChangeBatchValidateRespVO result) {
         if (reason.isEmpty()) result.getErrors().put("applyReason", "请输入申请原因");
         else if (reason.codePointCount(0, reason.length()) > 500) {
             result.getErrors().put("applyReason", "申请原因不能超过500字");
         }
+    }
 
-        String mode = request.getMode();
-        if ("BATCH_UPDATE".equals(mode) || "BATCH_STATUS".equals(mode)) {
-            batchValidateSelected(instanceId, model, request, reason, result);
-        } else if ("BATCH_IMPORT".equals(mode)) {
-            batchValidateImport(instanceId, model, request, reason, applicantId, result);
-        } else {
-            result.getErrors().put("mode", "不支持的批量申请类型");
-        }
+    /**
+     * 按行错误汇总通过数，只有批次参数有效、明细非空且所有行均通过时才允许提交。
+     */
+    private void completeBatchValidation(MasterChangeBatchValidateRespVO result) {
         result.setTotal(result.getRows().size());
         result.setPassed((int) result.getRows().stream().filter(row -> row.getErrors().isEmpty()).count());
         result.setValid(result.getErrors().isEmpty() && result.getTotal() > 0
                 && result.getPassed() == result.getTotal());
-        return result;
     }
 
-    private void batchValidateSelected(Long instanceId, MasterModelRespDTO model,
-            MasterChangeRequestBatchSaveReqVO request, String reason, MasterChangeBatchValidateRespVO result) {
+    /**
+     * 单条和批量状态申请共用选中记录校验，返回逐行结果及本次核验过的原始记录。
+     */
+    private StatusSelection validateStatusSelection(MasterModelRespDTO model,
+                                                    MasterChangeRequestBatchSaveReqVO request, Long applicantId) {
+        MasterChangeBatchValidateRespVO result = new MasterChangeBatchValidateRespVO();
+        Map<Long, Map<String, Object>> records = new LinkedHashMap<>();
+        String action = request.getAction();
+        validateBatchReason(StringUtils.trimToEmpty(request.getApplyReason()), result);
+        if (!MasterLifecycleRules.isAction(action)) result.getErrors().put("action", "状态操作无效");
+        if (request.getValues() != null && !request.getValues().isEmpty()) {
+            result.getErrors().put("values", "状态申请不能修改业务字段");
+        }
+        if (!"NORMAL".equalsIgnoreCase(model.getModelType()) && !"CATEGORY".equalsIgnoreCase(model.getModelType())) {
+            result.getErrors().put("model", "当前模型类型不支持状态变更");
+        }
+        List<String> ids = request.getRecordIds();
+        if (ids == null || ids.isEmpty()) {
+            result.getErrors().put("recordIds", "请选择至少一条主数据");
+            return new StatusSelection(result, records);
+        }
+        if (ids.size() > MAX_ROWS) throw warning("单批最多校验500条主数据");
+
+        Map<Long, MasterChangeBatchValidateRespVO.RowResult> rows = new LinkedHashMap<>();
+        for (int i = 0; i < ids.size(); i++) {
+            MasterChangeBatchValidateRespVO.RowResult row = batchNewRow(i + 1, ids.get(i), action);
+            result.getRows().add(row);
+            Long recordId = parsePositiveId(ids.get(i));
+            if (recordId == null) {
+                row.getErrors().put("recordId", "主数据ID格式无效");
+            } else if (rows.putIfAbsent(recordId, row) != null) {
+                row.getErrors().put("recordId", "同一批次不能重复选择主数据");
+            }
+        }
+        if (result.getErrors().isEmpty()) {
+            validateStatusRecords(model, applicantId, action, rows, records);
+        } else {
+            rows.values().forEach(row -> row.getErrors().put("batch", "请先修正申请参数"));
+        }
+        completeBatchValidation(result);
+        return new StatusSelection(result, records);
+    }
+
+    /**
+     * 读取选中的正式记录，逐行核对数据权限、当前状态及在途申请。仅对已授权记录查询占用信息。
+     */
+    private void validateStatusRecords(MasterModelRespDTO model, Long applicantId, String action,
+                                       Map<Long, MasterChangeBatchValidateRespVO.RowResult> rows, Map<Long, Map<String, Object>> records) {
+        for (Map<String, Object> record : dataQueryRepository.selectRecordsByIds(model.getDatasourceId(),
+                MaintenanceData.table(model), model.getColumnMappings(), rows.keySet())) {
+            Long recordId = parsePositiveId(submissionValue(record.get("ID")));
+            if (records.putIfAbsent(recordId, record) != null) {
+                rows.get(recordId).getErrors().put("recordId", "主数据ID存在重复记录");
+            }
+        }
+        maintenanceValidator.validateStatusPermission(applicantId, action);
+        Map<Long, MasterChangeRequestItemQueryDTO> pending = pendingByRecord(model.getModelId(), records.keySet());
+        rows.forEach((recordId, row) -> {
+            Map<String, Object> record = records.get(recordId);
+            if (record == null) {
+                row.getErrors().put("recordId", "主数据不存在或已删除");
+            } else if (MasterLifecycleRules.target(action, submissionValue(record.get("STATUS"))) == null) {
+                row.getErrors().put("mode", "当前生命周期不允许此状态操作");
+            } else if (pending.containsKey(recordId)) {
+                row.getErrors().put("recordId", pendingMaintenanceMessage(pending.get(recordId)));
+            }
+        });
+    }
+
+    /**
+     * 按记录 ID 批量索引未办结申请，多个命中项只保留查询结果中的第一条用于冲突提示。
+     */
+    private Map<Long, MasterChangeRequestItemQueryDTO> pendingByRecord(Long modelId, Set<Long> ids) {
+        if (ids.isEmpty()) return Collections.emptyMap();
+        Map<Long, MasterChangeRequestItemQueryDTO> pending = new LinkedHashMap<>();
+        changeRequestMapper.selectPendingRecordRequests(modelId, new ArrayList<>(ids))
+                .forEach(item -> pending.putIfAbsent(item.getRecordId(), item));
+        return pending;
+    }
+
+    /**
+     * 同一批次只读一次正式记录和未办结申请，校验及提交快照共用本次读取的原值。
+     *
+     * @param context 批次内共用的查询上下文
+     * @param model 当前发布的模型及物理列映射
+     * @param rows 按主数据 ID 索引的待校验行，不含新增行
+     * @param records 以主数据 ID 保存原记录
+     * @param missingMessage 指定 ID 不存在时展示的提示，导入文件需引导用户重新导出
+     */
+    private void loadBatchRecords(RequestContext context, MasterModelRespDTO model,
+                                  Map<Long, MasterChangeBatchValidateRespVO.RowResult> rows,
+                                  Map<Long, Map<String, Object>> records, String missingMessage) {
+        Set<Long> updates = new LinkedHashSet<>();
+        for (Map<String, Object> record : dataService.getRecords(context, model, rows.keySet())) {
+            Long id = parsePositiveId(submissionValue(record.get("ID")));
+            MasterChangeBatchValidateRespVO.RowResult row = rows.get(id);
+            if (records.putIfAbsent(id, record) != null) {
+                row.getErrors().put("recordId", "主数据ID存在重复记录");
+            } else if ("UPDATE".equals(row.getOperation())) {
+                updates.add(id);
+            }
+        }
+        Map<Long, MasterChangeRequestItemQueryDTO> pending = pendingByRecord(model.getModelId(), updates);
+        rows.forEach((id, row) -> {
+            if (!row.getErrors().isEmpty()) return;
+            Map<String, Object> original = records.get(id);
+            if (original == null) {
+                row.getErrors().put("recordId", missingMessage);
+            } else if (pending.containsKey(id)) {
+                row.getErrors().put("recordId", pendingMaintenanceMessage(pending.get(id)));
+            } else if (updates.contains(id) && !"1".equals(String.valueOf(original.get("STATUS")))) {
+                row.getErrors().put("recordId", "只有生效状态的主数据可修改");
+            }
+        });
+    }
+
+    /**
+     * 校验批量修改的共用字段，再按记录 ID 批量读取原值并合并待改字段。
+     * 校验使用合并后的完整业务值，错误仍回填到原始输入行。
+     *
+     * @param model 当前发布实例的模型、业务字段和物理列映射
+     * @param request 选中的记录 ID 和统一赋值的业务字段
+     * @param result 保存批次和行级错误，包括重复选中、在途冲突和实际未变更
+     * @param records 按主数据 ID 回填本次读取的原值，避免正式提交时逐条重查
+     */
+    private void batchValidateUpdate(MasterModelRespDTO model, MasterChangeRequestBatchSaveReqVO request,
+                                     MasterChangeBatchValidateRespVO result, Map<Long, Map<String, Object>> records) {
         List<String> ids = request.getRecordIds();
         if (ids == null || ids.isEmpty()) {
             result.getErrors().put("recordIds", "请选择至少一条主数据");
             return;
         }
         if (ids.size() > MAX_ROWS) throw new ServiceException("单批最多校验500条主数据");
-        boolean update = "BATCH_UPDATE".equals(request.getMode());
-        Set<String> automaticFields = maintenanceValidator.automaticFieldCodes(model);
-        if (update && (request.getValues() == null || request.getValues().isEmpty())) {
+        ModelPublishedStructureRespDTO structure = maintenanceValidator.requireStructure(model);
+        Set<String> automaticFields = maintenanceValidator.automaticFieldCodes(structure);
+        if (request.getValues() == null || request.getValues().isEmpty()) {
             result.getErrors().put("values", "请选择至少一个修改字段");
         }
-        if (update && request.getValues() != null) {
+        if (request.getValues() != null) {
             request.getValues().keySet().stream()
                     .filter(Objects::nonNull)
                     .filter(code -> automaticFields.contains(code.toUpperCase(Locale.ROOT)))
                     .forEach(code -> result.getErrors().put(code, "自动编码字段由模型编码方案维护，不允许修改"));
         }
-        if (update && ids.size() > 1 && request.getValues() != null) {
+        // 多条记录统一写入同一个非空唯一值会在批次内冲突，仅查库中已有值发现不了。
+        if (ids.size() > 1 && request.getValues() != null) {
             for (MasterFieldRespDTO field : model.getFields()) {
                 String batchValue = request.getValues().get(field.getCode());
                 if (Boolean.TRUE.equals(field.getUnique()) && batchValue != null && !batchValue.trim().isEmpty()) {
@@ -1100,64 +1450,71 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 }
             }
         }
-        if (!update && !MasterLifecycleRules.isAction(request.getAction())) {
-            result.getErrors().put("action", "批量状态操作无效");
-        }
-        if (!update && request.getValues() != null && !request.getValues().isEmpty()) {
-            result.getErrors().put("values", "批量状态不能修改业务字段");
-        }
-        Set<Long> seen = new HashSet<>();
+        // 结果列表保留所有输入行，索引只收录首次出现的有效 ID，避免重复行覆盖先前的错误。
+        Map<Long, MasterChangeBatchValidateRespVO.RowResult> rows = new LinkedHashMap<>();
         for (int i = 0; i < ids.size(); i++) {
-            MasterChangeBatchValidateRespVO.RowResult row = batchNewRow(i + 1, ids.get(i),
-                    update ? "UPDATE" : request.getAction());
+            MasterChangeBatchValidateRespVO.RowResult row = batchNewRow(i + 1, ids.get(i), "UPDATE");
             result.getRows().add(row);
-            Long recordId = batchPositiveId(ids.get(i));
+            Long recordId = parsePositiveId(ids.get(i));
             if (recordId == null) {
                 row.getErrors().put("recordId", "主数据ID格式无效");
-                continue;
-            }
-            if (!seen.add(recordId)) {
+            } else if (rows.putIfAbsent(recordId, row) != null) {
                 row.getErrors().put("recordId", "同一批次不能重复选择主数据");
-                continue;
-            }
-            if (!result.getErrors().isEmpty()) {
+            } else if (!result.getErrors().isEmpty()) {
                 row.getErrors().put("batch", "请先修正批次参数");
-                continue;
+            } else if (request.getValues().size() > 200) {
+                row.getErrors().put("recordId", "申请字段数量超限");
             }
-            try {
-                Map<String, Object> original = update
-                        ? dataService.getRecord(instanceId, recordId) : Collections.emptyMap();
-                // 单条维护校验会合并当前快照；这里只传变更，避免将自动编码误判为修改。
-                Map<String, String> values = update ? request.getValues() : null;
-                row.getErrors().putAll(batchValidateOne(instanceId, update ? "UPDATE" : request.getAction(),
-                        ids.get(i), null, values, reason));
-                if (update && row.getErrors().isEmpty() && !batchHasActualChange(model, original, request.getValues())) {
-                    row.getErrors().put("values", "所选字段修改后与当前数据一致");
+        }
+        if (rows.values().stream().noneMatch(row -> row.getErrors().isEmpty())) return;
+
+        // 整批读取和后续关联校验共用查询上下文。保留原记录供提交时生成变更前快照。
+        try (RequestContext context = dataQueryRepository.openRequest()) {
+            loadBatchRecords(context, model, rows, records, "主数据不存在");
+            Map<Long, Map<String, String>> effective = new LinkedHashMap<>();
+            rows.forEach((id, row) -> {
+                if (!row.getErrors().isEmpty()) return;
+                Map<String, Object> original = records.get(id);
+                // 统一赋值只覆盖勾选字段，必填和关联校验仍要针对每条记录合并后的完整值。
+                Map<String, String> values = submissionBusinessSnapshot(model, original);
+                values.putAll(request.getValues());
+                effective.put(id, values);
+            });
+            if (effective.isEmpty()) return;
+            maintenanceValidator.validateUpdates(model, structure, effective, context).forEach((id, errors) -> {
+                MasterChangeBatchValidateRespVO.RowResult row = rows.get(id);
+                row.getErrors().putAll(errors);
+                maintenanceValidateParent(model, model.getInstanceId(), null, id, row.getErrors());
+                try {
+                    // 只有字段校验通过后才判断是否发生变化，避免用“值未变化”掩盖具体错误。
+                    if (row.getErrors().isEmpty() && !batchHasActualChange(model, records.get(id), request.getValues())) {
+                        row.getErrors().put("values", "所选字段修改后与当前数据一致");
+                    }
+                } catch (ServiceException ex) {
+                    row.getErrors().put("recordId", ex.getMessage());
                 }
-            } catch (ServiceException ex) {
-                row.getErrors().put("recordId", ex.getMessage());
-            }
+            });
+        } catch (ServiceException ex) {
+            rows.values().forEach(row -> row.getErrors().putIfAbsent("recordId", ex.getMessage()));
         }
     }
 
-    private void batchValidateImport(Long instanceId, MasterModelRespDTO model,
-            MasterChangeRequestBatchSaveReqVO request, String reason, Long applicantId,
-            MasterChangeBatchValidateRespVO result) {
+    /**
+     * 按导入模式和匹配键判定新增、修改或跳过，记录源文件行号以定位重复匹配和字段错误。
+     */
+    private void batchValidateImport(MasterModelRespDTO model, MasterChangeRequestBatchSaveReqVO request,
+                                     Long applicantId, MasterChangeBatchValidateRespVO result,
+                                     Map<Long, Map<String, Object>> records) {
         List<MasterChangeRequestBatchSaveReqVO.ImportRow> rows = request.getRows();
         if (rows == null || rows.isEmpty()) {
             result.getErrors().put("rows", "导入数据不能为空");
             return;
         }
         if (rows.size() > MAX_ROWS) throw new ServiceException("单批最多校验500行导入数据");
-        try {
-            maintenanceValidator.validateApplicant(applicantId, "BATCH_IMPORT");
-        } catch (ServiceException ex) {
-            result.getErrors().put("permission", ex.getMessage());
-        }
-        boolean upsert = "UPSERT".equals(request.getImportMode());
+        boolean createOnly = "CREATE_ONLY".equals(request.getImportMode());
         boolean updateOnly = "UPDATE_ONLY".equals(request.getImportMode());
         Set<String> automaticFields = maintenanceValidator.automaticFieldCodes(model);
-        if (!upsert && !updateOnly && !"CREATE_ONLY".equals(request.getImportMode())) {
+        if (!createOnly && !updateOnly && !"UPSERT".equals(request.getImportMode())) {
             result.getErrors().put("importMode", "导入方式无效");
         }
         List<MasterFieldRespDTO> businessKeys = model.getFields().stream()
@@ -1166,10 +1523,10 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                         && !automaticFields.contains(field.getCode().toUpperCase(Locale.ROOT)))
                 .collect(java.util.stream.Collectors.toList());
         String matchField = request.getMatchField();
+        // 匹配方式按整份文件确定。只要有一行带主数据 ID，其余行也不再按业务键匹配。
         boolean recordIdImport = rows.stream().anyMatch(row -> row != null && approvalHasText(row.getRecordId()));
-        // 自动编码由提交阶段逐行生成；没有手工唯一字段时，仅新增无需匹配现有记录。
-        boolean directCreate = "CREATE_ONLY".equals(request.getImportMode())
-                && businessKeys.isEmpty() && !automaticFields.isEmpty() && !approvalHasText(matchField);
+        // 没有手工唯一字段时，仅新增可以直接创建，无需匹配现有记录。
+        boolean directCreate = createOnly && businessKeys.isEmpty() && !approvalHasText(matchField);
         MasterFieldRespDTO matchingField = businessKeys.stream()
                 .filter(field -> field.getCode().equals(matchField)).findFirst().orElse(null);
         if (!recordIdImport && businessKeys.isEmpty() && !directCreate) {
@@ -1179,13 +1536,14 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         } else if (!recordIdImport && !directCreate && matchingField == null) {
             result.getErrors().put("matchField", "匹配业务键必须是当前模型配置的唯一业务字段");
         }
+        // 分别记录业务键、文件行号和主数据 ID 首次出现的行，重复时同时标记两行。
         Map<String, MasterChangeBatchValidateRespVO.RowResult> matchValues = new HashMap<>();
         Map<Integer, MasterChangeBatchValidateRespVO.RowResult> sourceRows = new HashMap<>();
         Map<Long, MasterChangeBatchValidateRespVO.RowResult> recordRows = new HashMap<>();
         for (int i = 0; i < rows.size(); i++) {
             MasterChangeRequestBatchSaveReqVO.ImportRow source = rows.get(i);
             MasterChangeBatchValidateRespVO.RowResult row = batchNewRow(source != null && source.getRowNo() != null
-                    ? source.getRowNo() : i + 2, null,
+                            ? source.getRowNo() : i + 2, null,
                     updateOnly ? "SKIP" : "CREATE");
             result.getRows().add(row);
             MasterChangeBatchValidateRespVO.RowResult firstSource = sourceRows.putIfAbsent(row.getRowNo(), row);
@@ -1194,7 +1552,6 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 firstSource.getErrors().put("row", "文件行号重复，请重新上传文件");
                 row.getErrors().put("row", "文件行号重复，请重新上传文件");
             }
-            if (result.getErrors().containsKey("permission")) row.getErrors().put("permission", result.getErrors().get("permission"));
             if (source == null) {
                 row.getErrors().put("values", "导入行不能为空");
                 continue;
@@ -1205,27 +1562,12 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                     .filter(code -> automaticFields.contains(code.toUpperCase(Locale.ROOT)))
                     .forEach(code -> row.getErrors().put(code,
                             "自动编码字段由模型编码方案生成，导入文件不应包含该字段"));
+            Long existing = null;
             if (recordIdImport) {
                 if (approvalHasText(source.getRecordId())) {
-                    Long id = batchPositiveId(source.getRecordId());
-                    if (id == null) row.getErrors().put("recordId", "主数据ID格式无效");
-                    else {
-                        MasterChangeBatchValidateRespVO.RowResult duplicate = recordRows.putIfAbsent(id, row);
-                        if (duplicate != null) {
-                            duplicate.getErrors().put("recordId", "导入文件中主数据ID重复");
-                            row.getErrors().put("recordId", "导入文件中主数据ID重复");
-                        }
-                        try {
-                            dataService.getRecord(instanceId, id);
-                            row.setRecordId(id.toString());
-                            row.setOperation("CREATE_ONLY".equals(request.getImportMode()) ? "SKIP" : "UPDATE");
-                            if ("SKIP".equals(row.getOperation())) row.setMessage("匹配到现有数据，仅新增模式不处理");
-                        } catch (ServiceException ex) {
-                            row.getErrors().put("recordId", "主数据ID不属于当前模型的有效记录，请重新导出");
-                        }
-                    }
+                    existing = parsePositiveId(source.getRecordId());
+                    if (existing == null) row.getErrors().put("recordId", "主数据ID格式无效");
                 } else if (updateOnly) {
-                    row.setOperation("SKIP");
                     row.setMessage("未填写主数据ID，仅更新模式不处理");
                 }
             } else if (!directCreate && !result.getErrors().containsKey("matchField")) {
@@ -1234,6 +1576,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                     row.getErrors().put(matchField, "匹配业务键不能为空");
                 } else {
                     try {
+                        // 先按模型类型转换再判重，数值业务键 1 和 1.00 应识别为同一个值。
                         Object typedKey = MaintenanceData.convert(key, matchingField.getDataType());
                         String comparableKey = typedKey instanceof java.math.BigDecimal
                                 ? ((java.math.BigDecimal) typedKey).stripTrailingZeros().toPlainString() : String.valueOf(typedKey);
@@ -1241,55 +1584,74 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                         if (firstMatch != null) {
                             firstMatch.getErrors().put(matchField, "导入文件中匹配业务键重复");
                             row.getErrors().put(matchField, "导入文件中匹配业务键重复");
+                            continue;
                         }
-                        Long existing = batchExistingRecordId(model, matchField, typedKey);
-                        if (existing != null) {
-                            row.setRecordId(existing.toString());
-                            row.setOperation("CREATE_ONLY".equals(request.getImportMode()) ? "SKIP" : "UPDATE");
-                            if ("CREATE_ONLY".equals(request.getImportMode())) {
-                                row.setMessage("匹配到现有数据，仅新增模式不处理");
-                            }
-                        } else if (updateOnly) {
-                            row.setOperation("SKIP");
-                            row.setMessage("未匹配到现有数据，仅更新模式不处理");
-                        }
+                        existing = batchExistingRecordId(model, matchField, typedKey);
+                        if (existing == null && updateOnly) row.setMessage("未匹配到现有数据，仅更新模式不处理");
                     } catch (ServiceException ex) {
                         row.getErrors().put(matchField, ex.getMessage());
                     }
                 }
             }
+            if (existing != null) {
+                row.setRecordId(existing.toString());
+                row.setOperation(createOnly ? "SKIP" : "UPDATE");
+                // 业务键命中的仅新增行可以直接跳过，文件中显式填写的 ID 则必须核实是否存在。
+                if (recordIdImport || !createOnly) {
+                    MasterChangeBatchValidateRespVO.RowResult first = recordRows.putIfAbsent(existing, row);
+                    if (first != null) {
+                        first.getErrors().put("recordId", "导入文件中主数据ID重复");
+                        row.getErrors().put("recordId", "导入文件中主数据ID重复");
+                    }
+                }
+            }
             if (result.getErrors().containsKey("importMode") || result.getErrors().containsKey("matchField")) {
                 row.getErrors().put("batch", "请先修正导入参数");
+            }
+        }
+
+        if (!recordRows.isEmpty()) {
+            try (RequestContext context = dataQueryRepository.openRequest()) {
+                loadBatchRecords(context, model, recordRows, records,
+                        recordIdImport ? "主数据ID不属于当前模型的有效记录，请重新导出" : "主数据不存在");
+            } catch (ServiceException ex) {
+                recordRows.values().forEach(row -> row.getErrors().putIfAbsent("recordId", ex.getMessage()));
+            }
+        }
+        // 按原文件顺序校验，保留源行号和跳过项，避免生成申请明细时错位。
+        for (int i = 0; i < rows.size(); i++) {
+            MasterChangeBatchValidateRespVO.RowResult row = result.getRows().get(i);
+            if (!row.getErrors().isEmpty()) continue;
+            if ("SKIP".equals(row.getOperation())) {
+                if (row.getRecordId() != null) row.setMessage("匹配到现有数据，仅新增模式不处理");
                 continue;
             }
-            if (row.getErrors().isEmpty() && !"SKIP".equals(row.getOperation())) {
-                if ("CREATE".equals(row.getOperation())) {
-                    values = maintenanceValidator.withDefaultsForCreate(model, values);
+            Long recordId = parsePositiveId(row.getRecordId());
+            Map<String, Object> original = records.get(recordId);
+            MasterChangeRequestBatchSaveReqVO.ImportRow source = rows.get(i);
+            Map<String, String> values = source.getValues() == null ? Collections.emptyMap() : source.getValues();
+            if (recordId == null) values = maintenanceValidator.withDefaultsForCreate(model, values);
+            try {
+                row.getErrors().putAll(maintenanceValidator.dataPermissionErrors(applicantId, model,
+                        row.getOperation(), values.keySet()));
+            } catch (ServiceException ex) {
+                row.getErrors().put("permission", ex.getMessage());
+            }
+            try {
+                if (values.size() > 200) throw new ServiceException("申请字段数量超限");
+                row.getErrors().putAll(validateMaintenanceValues(model, recordId, original, values, true));
+                String parentId = source.getParentId();
+                String oldParent = recordId == null ? null : submissionValue(original.get("CATEGORY_ID"));
+                maintenanceValidateParent(model, model.getInstanceId(), parentId == null ? oldParent : parentId,
+                        recordId, row.getErrors());
+                // 仅调整分类父级也算变更。业务字段与父级均未变化时才跳过该行。
+                if (row.getErrors().isEmpty() && recordId != null && !batchHasActualChange(model, original, values)
+                        && (parentId == null || StringUtils.trimToEmpty(parentId).equals(StringUtils.trimToEmpty(oldParent)))) {
+                    row.setOperation("SKIP");
+                    row.setMessage("导入值与现有数据一致，不处理");
                 }
-                try {
-                    row.getErrors().putAll(maintenanceValidator.dataPermissionErrors(applicantId, model,
-                            row.getOperation(), values.keySet()));
-                } catch (ServiceException ex) {
-                    row.getErrors().put("permission", ex.getMessage());
-                }
-                try {
-                    Map<String, Object> original = "UPDATE".equals(row.getOperation())
-                            ? dataService.getRecord(instanceId, Long.valueOf(row.getRecordId())) : Collections.emptyMap();
-                    String parentId = source.getParentId();
-                    if ("UPDATE".equals(row.getOperation()) && parentId == null)
-                        parentId = submissionValue(original.get("CATEGORY_ID"));
-                    row.getErrors().putAll(batchValidateOne(instanceId, row.getOperation(), row.getRecordId(),
-                            parentId, values, reason));
-                    if (row.getErrors().isEmpty() && "UPDATE".equals(row.getOperation())
-                            && !batchHasActualChange(model, original, values)
-                            && (source.getParentId() == null || batchTrim(source.getParentId())
-                                    .equals(batchTrim(submissionValue(original.get("CATEGORY_ID")))))) {
-                        row.setOperation("SKIP");
-                        row.setMessage("导入值与现有数据一致，不处理");
-                    }
-                } catch (ServiceException ex) {
-                    row.getErrors().put("row", ex.getMessage());
-                }
+            } catch (ServiceException ex) {
+                row.getErrors().put("row", ex.getMessage());
             }
         }
         if (result.getRows().stream().allMatch(row -> "SKIP".equals(row.getOperation()))) {
@@ -1297,8 +1659,11 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
     }
 
+    /**
+     * 只比较本次选中的字段，按字段类型判断值是否等价，避免格式差异被当作业务变更。
+     */
     private boolean batchHasActualChange(MasterModelRespDTO model, Map<String, Object> original,
-            Map<String, String> changes) {
+                                         Map<String, String> changes) {
         if (changes == null || changes.isEmpty()) return false;
         for (Map.Entry<String, String> change : changes.entrySet()) {
             String dataType = model.getFields().stream()
@@ -1313,6 +1678,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return false;
     }
 
+    /**
+     * 按业务键查找唯一的正式记录。没有命中返回 null，命中多条时拒绝自动选择。
+     */
     private Long batchExistingRecordId(MasterModelRespDTO model, String field, Object batchValue) {
         String table = batchTableName(model);
         List<Long> matches = dataQueryRepository.selectIdsByColumn(model.getDatasourceId(), table, field, batchValue, model.getColumnMappings());
@@ -1321,32 +1689,12 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return matches.get(0);
     }
 
-    private Map<String, String> batchValidateOne(Long instanceId, String mode, String recordId,
-            String parentId, Map<String, String> values, String reason) {
-        MasterChangeRequestSaveReqVO single = new MasterChangeRequestSaveReqVO();
-        single.setMode(mode);
-        single.setRecordId(recordId);
-        single.setParentId(parentId);
-        single.setValues(values);
-        single.setApplyReason(reason);
-        return validateMaintenance(instanceId, single).getErrors();
-    }
-
     private MasterChangeBatchValidateRespVO.RowResult batchNewRow(int rowNo, String recordId, String operation) {
         MasterChangeBatchValidateRespVO.RowResult row = new MasterChangeBatchValidateRespVO.RowResult();
         row.setRowNo(rowNo);
         row.setRecordId(recordId);
         row.setOperation(operation);
         return row;
-    }
-
-    private Long batchPositiveId(String text) {
-        try {
-            long batchValue = Long.parseLong(text == null ? "" : text.trim());
-            return batchValue > 0 ? batchValue : null;
-        } catch (NumberFormatException ex) {
-            return null;
-        }
     }
 
     private String batchValue(Object input) {
@@ -1370,10 +1718,6 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return batchValue(input);
     }
 
-    private String batchTrim(String input) {
-        return input == null ? "" : input.trim();
-    }
-
     private String batchTableName(MasterModelRespDTO model) {
         String name = model.getPhysicalTableName();
         String schema = model.getSchemaName();
@@ -1394,43 +1738,82 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return batchValue != null && BATCH_IDENTIFIER.matcher(batchValue).matches();
     }
 
-    // 正式提交与申请持久化
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private static final DateTimeFormatter SUBMISSION_REQUEST_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
-
     /**
      * 先校验并固定申请内容，再在同一事务内保存申请、明细及执行任务。
      *
-     * @param instanceId 模型物化实例 ID
-     * @param request 业务请求参数
-     * @param applicantId 申请人 ID
+     * @param instanceId    模型物化实例 ID
+     * @param request       业务请求参数
+     * @param applicantId   申请人 ID
      * @param applicantName 申请人姓名
      * @return 申请提交结果
      */
     @Override
     public MasterChangeRequestSubmitRespVO submitSingle(Long instanceId,
-            MasterChangeRequestSaveReqVO request, Long applicantId, String applicantName) {
+                                                        MasterChangeRequestSaveReqVO request, Long applicantId, String applicantName) {
         return submitSingle(instanceId, request, applicantId, applicantName, "MANUAL");
     }
 
+    /**
+     * 按申请来源区分手工维护和合并写入。状态变更仅允许手工发起，其他操作按审批类型决定是否先保存草稿。
+     */
     @Override
     public MasterChangeRequestSubmitRespVO submitSingle(Long instanceId,
-            MasterChangeRequestSaveReqVO request, Long applicantId, String applicantName, String changeSource) {
-        submissionPositiveId(instanceId, "模型实例ID无效");
-        submissionPositiveId(applicantId, "请先登录再提交申请");
+                                                        MasterChangeRequestSaveReqVO request, Long applicantId, String applicantName, String changeSource) {
         String source = changeSource == null ? "" : changeSource.trim().toUpperCase(Locale.ROOT);
         if (!Arrays.asList("MANUAL", "MERGE").contains(source)) throw new ServiceException("申请来源无效");
+        if (request != null && MasterLifecycleRules.isAction(request.getMode())) {
+            if (!"MANUAL".equals(source)) throw new ServiceException("状态变更审批仅支持手工发起");
+            Map<String, String> errors = singleStatusInputErrors(request);
+            if (!errors.isEmpty()) throw warning(errors.values().iterator().next());
+            return submissionTransaction().execute(status -> submitStatusChange(instanceId, singleStatusSelection(request),
+                    true, applicantId, applicantName, null));
+        }
+        MasterChangeApprovalType approvalType = request == null ? null
+                : MasterChangeApprovalType.forRequest(request.getMode(), source);
+        boolean submitForApproval = approvalType != null && approvalType.usesDraft();
+        return saveSingle(instanceId, request, applicantId, applicantName, source, submitForApproval);
+    }
+
+    /**
+     * 只保存支持草稿的手工单条新增或修改，不启动审批。
+     */
+    @Override
+    public MasterChangeRequestSubmitRespVO saveMaintenanceDraft(Long instanceId, MasterChangeRequestSaveReqVO request,
+                                                                Long applicantId, String applicantName) {
+        MasterChangeApprovalType approvalType = request == null ? null
+                : MasterChangeApprovalType.forRequest(request.getMode(), "MANUAL");
+        if (approvalType == null || !approvalType.usesDraft()) {
+            throw new ServiceException("仅支持保存手工单条新增或修改申请草稿");
+        }
+        return saveSingle(instanceId, request, applicantId, applicantName, "MANUAL", false);
+    }
+
+    /**
+     * 校验单条维护并保存申请头和明细。支持草稿的操作可在同一事务中继续送审。
+     *
+     * @param instanceId 存放目标主数据的模型物化实例 ID
+     * @param request 待保存的单条新增或修改内容
+     * @param applicantId 发起维护申请的用户 ID
+     * @param applicantName 提交时记录的申请人姓名
+     * @param source 申请来源，决定采用的审批规则
+     * @param submitForApproval 是否在草稿落库后立即提交审批
+     * @return 已保存的申请信息；启动审批时同时返回流程实例 ID
+     */
+    private MasterChangeRequestSubmitRespVO saveSingle(Long instanceId, MasterChangeRequestSaveReqVO request,
+                                                       Long applicantId, String applicantName, String source, boolean submitForApproval) {
+        submissionPositiveId(instanceId, "模型实例ID无效");
+        submissionPositiveId(applicantId, "请先登录再保存申请");
         if (request == null) throw new ServiceException("申请内容不能为空");
-        maintenanceValidator.validateApplicant(applicantId, request.getMode());
-        MasterChangeValidateRespVO validation =
-                validateMaintenance(instanceId, request);
+        String mode = request.getMode();
+        maintenanceValidator.validateApplicant(applicantId, mode);
+        MasterChangeValidateRespVO validation = validateMaintenance(instanceId, request);
         if (!validation.isValid()) {
             throw warning(submissionValidationMessage(validation));
         }
 
-        String mode = request.getMode();
         boolean create = "CREATE".equals(mode);
         MasterModelRespDTO model = metadataService.getModel(instanceId);
+        // 预校验允许自动编码留空，生成实际编码后必须重新检查必填、格式和唯一性。
         if (create) {
             Map<String, String> values = maintenanceValidator.withDefaultsForCreate(model, request.getValues());
             automaticEncodingGenerator.generate(model, values);
@@ -1440,19 +1823,17 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 throw warning(submissionValidationMessage(validation));
             }
         }
-        boolean lifecycle = MasterLifecycleRules.isAction(mode);
         Long modelVersionId = model.getModelVersionId();
-        Long recordId = submissionParseId(request.getRecordId());
+        Long recordId = parsePositiveId(request.getRecordId());
         Map<String, Object> current = recordId == null
                 ? Collections.emptyMap() : dataService.getRecord(instanceId, recordId);
         String currentVersionNo = recordId == null ? null
                 : submissionCurrentVersions(model.getModelId(), Collections.singletonList(recordId)).get(recordId);
         Map<String, String> before = recordId == null
                 ? new LinkedHashMap<>() : submissionBusinessSnapshot(model, current);
-        Map<String, String> proposed = submissionProposedSingle(model, request, before);
+        Map<String, String> proposed = submissionProposedSingle(model, request);
         String status = create ? "0" : submissionValue(current.get("STATUS"));
-        String targetStatus = create ? "1"
-                : lifecycle ? MasterLifecycleRules.target(mode, status) : status;
+        String targetStatus = create ? "1" : status;
         String submissionRequestNo = submissionRequestNo();
         String requestName = submissionLimit(submissionSafe(model.getModelName()) + " · " + submissionSingleLabel(request), 128);
         String beforeData = submissionSerialize(create ? Collections.emptyMap() : before);
@@ -1460,16 +1841,13 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         String applyReason = request.getApplyReason();
 
         // 等待模型锁后必须能读取上一提交者刚提交的申请，不能复用旧快照。
-        TransactionTemplate submissionTransaction = new TransactionTemplate(
-                transactionTemplate.getTransactionManager(), transactionTemplate);
-        submissionTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        return submissionTransaction.execute(transactionStatus -> {
+        return submissionTransaction().execute(transactionStatus -> {
             lockAndCheckPendingMaintenance(model.getModelId(),
                     create ? Collections.emptyList() : Collections.singletonList(recordId));
-            long requestId = submissionInsertRequest(instanceId, model, modelVersionId, mode,
-                    applyReason, submissionRequestNo, requestName, applicantId, applicantName, 1, source);
+            MasterChangeRequestDO saved = submissionInsertRequest(instanceId, model, modelVersionId, mode,
+                    applyReason, submissionRequestNo, requestName, applicantId, applicantName, 1, source, null);
             MasterChangeRequestItemDO item = new MasterChangeRequestItemDO();
-            item.setRequestId(requestId);
+            item.setRequestId(saved.getId());
             item.setItemNo(1);
             item.setMasterRecordId(create ? null : recordId);
             item.setChangeType(mode);
@@ -1483,12 +1861,84 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             if (changeRequestItemService.insertItem(item) != 1) {
                 throw new ServiceException("建立申请明细失败");
             }
-            executeTaskService.createPendingTask(requestId);
-            return submissionResponse(requestId, submissionRequestNo, requestName, 1);
+            if (submitForApproval) {
+                // 单条维护直接提交时，在保存申请和明细的同一事务中启动审批。
+                return submitMaintenanceDraft(saved.getId());
+            }
+            return MasterChangeApprovalService.DRAFT_STATUS.equals(saved.getStatus())
+                    ? submissionResponse(saved, null) : enqueueDirectExecution(saved);
         });
     }
 
+    /**
+     * 复制现有事务模板并将本次提交设为读已提交，不影响其他调用方使用的共享模板。
+     */
+    private TransactionTemplate submissionTransaction() {
+        TransactionTemplate template = new TransactionTemplate(transactionTemplate.getTransactionManager(), transactionTemplate);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return template;
+    }
+
+    /**
+     * 在申请行锁内校验草稿并送审。重复提交已登记的申请时返回原流程实例，避免重复发起。
+     */
+    @Override
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public MasterChangeRequestSubmitRespVO submitMaintenanceDraft(Long requestId) {
+        Long applicantId = myCurrentUserId();
+        MasterChangeRequestDO request = requireOwnedRequest(requestId, applicantId, true);
+        MasterChangeApprovalType type = MasterChangeApprovalType.forRequest(
+                request.getChangeType(), request.getChangeSource());
+        if (type == null || !type.usesDraft()) {
+            throw warning("该申请不支持按草稿提交审批");
+        }
+        maintenanceValidator.validateApplicant(applicantId, type.getChangeType());
+        String existingInstanceId = approvals.getProcessInstanceId(type, requestId);
+        // 上次提交可能已成功但响应丢失。非草稿有流程登记时返回原回执，不重复发起审批。
+        if (!MasterChangeApprovalService.DRAFT_STATUS.equals(request.getStatus())) {
+            if (existingInstanceId != null) return submissionResponse(request, existingInstanceId);
+            throw warning("只有待提交的申请草稿可以发起审批");
+        }
+        if (existingInstanceId != null) throw warning("申请已经关联审批流程，请刷新后重试");
+
+        Date submittedAt = new Date();
+        request.setSubmitTime(submittedAt);
+        validateMaintenanceDraft(request, type);
+        // 只有未执行的草稿才能转为审批中；条件更新未命中时不能继续启动流程。
+        LambdaUpdateWrapper<MasterChangeRequestDO> update = new LambdaUpdateWrapper<MasterChangeRequestDO>()
+                .eq(MasterChangeRequestDO::getId, requestId)
+                .eq(MasterChangeRequestDO::getStatus, MasterChangeApprovalService.DRAFT_STATUS)
+                .eq(MasterChangeRequestDO::getExecuteStatus, "0")
+                .set(MasterChangeRequestDO::getStatus, "0")
+                .set(MasterChangeRequestDO::getSubmitTime, submittedAt)
+                .set(MasterChangeRequestDO::getUpdateTime, submittedAt)
+                .set(MasterChangeRequestDO::getRemark, "已提交" + type.getBizName());
+        if (changeRequestMapper.update(null, update) != 1) throw warning("申请状态已变化，请刷新后重试");
+        request.setStatus("0");
+        return submissionResponse(request, approvals.submit(type, request));
+    }
+
+    private void validateMaintenanceDraft(MasterChangeRequestDO request, MasterChangeApprovalType type) {
+        MasterModelRespDTO model = metadataService.getModel(request.getInstanceId());
+        if (!Objects.equals(model.getModelId(), request.getModelId())
+                || !Objects.equals(model.getModelVersionId(), request.getModelVersionId())) {
+            throw warning("主数据模型已变更，请从主数据工作区重新发起申请");
+        }
+        List<MasterChangeRequestItemDO> items = changeRequestItemService.getItemsForReapply(request.getId());
+        if (items.size() != 1 || !type.getChangeType().equals(items.get(0).getChangeType())) {
+            throw new ServiceException("单条申请明细无效");
+        }
+        MasterChangeRequestItemDO item = items.get(0);
+        if (type == MasterChangeApprovalType.UPDATE) {
+            Long recordId = item.getMasterRecordId();
+            if (recordId == null || recordId <= 0) throw new ServiceException("修改申请缺少有效的主数据ID");
+            lockAndCheckPendingMaintenance(model.getModelId(), Collections.singletonList(recordId));
+            updateStrategy.validateDraft(request, item, model);
+            return;
+        }
+        createStrategy.validateDraft(request, item, model);
+    }
+
     /**
      * 同一事务内校验并建立批量申请及明细。
      *
@@ -1498,40 +1948,48 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
      * @param applicantName 申请人姓名
      * @return 申请提交结果
      */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     @Override
     public MasterChangeRequestSubmitRespVO submitBatch(Long instanceId,
-            MasterChangeRequestBatchSaveReqVO request, Long applicantId, String applicantName) {
+                                                       MasterChangeRequestBatchSaveReqVO request, Long applicantId, String applicantName) {
         submissionPositiveId(instanceId, "模型实例ID无效");
         submissionPositiveId(applicantId, "请先登录再提交申请");
-        MasterChangeBatchValidateRespVO validation = validateBatch(instanceId, request, applicantId);
+        if (request == null) throw new ServiceException("批量申请内容不能为空");
+        if ("BATCH_STATUS".equals(request.getMode())) {
+            return submitStatusChange(instanceId, request, false, applicantId, applicantName, null);
+        }
+        // 在提交事务内重新校验，申请快照只使用本次复核的原始记录。
+        MasterModelRespDTO model = metadataService.getModel(instanceId);
+        Map<Long, Map<String, Object>> originals = new LinkedHashMap<>();
+        MasterChangeBatchValidateRespVO validation = validateBatch(model, request, applicantId, originals);
         if (!validation.isValid()) {
             throw warning(submissionValidationMessage(validation));
         }
 
         if ("BATCH_IMPORT".equals(request.getMode())
                 && (request.getFileName() == null || request.getFileName().trim().isEmpty()
-                    || request.getFileName().length() > 256)) {
+                || request.getFileName().length() > 256)) {
             throw warning("上传文件名不能为空且不能超过256字");
         }
 
-        MasterModelRespDTO model = metadataService.getModel(instanceId);
         Long modelVersionId = model.getModelVersionId();
-        List<SubmissionItem> items = submissionBatchItems(instanceId, model, request, validation);
-        if ("BATCH_UPDATE".equals(request.getMode()) || "BATCH_STATUS".equals(request.getMode())) {
-            maintenanceValidator.validateApplicant(applicantId, request.getMode());
-            maintenanceValidator.validateDataPermission(applicantId, model,
-                    "BATCH_UPDATE".equals(request.getMode()) ? "BATCH_UPDATE" : request.getAction(),
-                    "BATCH_UPDATE".equals(request.getMode()) ? request.getValues().keySet() : Collections.emptySet());
+        List<SubmissionItem> items = submissionBatchItems(model, request, validation, originals);
+        if ("BATCH_UPDATE".equals(request.getMode())) {
+            maintenanceValidator.validateDataPermission(applicantId, model, "BATCH_UPDATE", request.getValues().keySet());
         }
         String submissionRequestNo = submissionRequestNo();
         String requestName = submissionLimit(submissionSafe(model.getModelName()) + " · " + submissionBatchLabel(request)
                 + "（" + items.size() + "条）", 128);
+        // 预校验到写入之间可能有其他申请提交，涉及已有记录时在模型锁内复查冲突。
         lockAndCheckPendingMaintenance(model.getModelId(), items.stream()
                 .map(item -> item.recordId).filter(java.util.Objects::nonNull)
                 .distinct().collect(java.util.stream.Collectors.toList()));
-        long requestId = submissionInsertRequest(instanceId, model, modelVersionId, request.getMode(),
-                request.getApplyReason(), submissionRequestNo, requestName, applicantId, applicantName, items.size(), "MANUAL");
+        MasterChangeRequestDO saved = submissionInsertRequest(instanceId, model, modelVersionId, request.getMode(),
+                request.getApplyReason(), submissionRequestNo, requestName, applicantId, applicantName, items.size(),
+                "MANUAL", null);
+        long requestId = saved.getId();
         List<MasterChangeRequestItemDO> records = new ArrayList<>(items.size());
+        // 跳过的导入行不生成明细，剩余行沿用文件行号，方便从审批记录定位原表。
         List<Integer> importRowNumbers = validation.getRows().stream()
                 .filter(row -> !"SKIP".equals(row.getOperation()))
                 .map(MasterChangeBatchValidateRespVO.RowResult::getRowNo)
@@ -1560,10 +2018,6 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
         if ("BATCH_IMPORT".equals(request.getMode())) {
             MasterChangeImportDO record = new MasterChangeImportDO();
-            record.setRequestId(requestId);
-            record.setModelId(model.getModelId());
-            record.setModelVersionId(model.getModelVersionId());
-            record.setInstanceId(instanceId);
             record.setTemplateVersionNo(model.getVersionNo());
             record.setFileName(request.getFileName());
             record.setTotalCount(validation.getTotal());
@@ -1571,16 +2025,94 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             record.setMatchField(request.getMatchField());
             record.setCreateCount((int) validation.getRows().stream().filter(row -> "CREATE".equals(row.getOperation())).count());
             record.setUpdateCount((int) validation.getRows().stream().filter(row -> "UPDATE".equals(row.getOperation())).count());
-            record.setCreatorId(applicantId);
-            record.setCreateBy(applicantName);
-            record.setUpdatorId(applicantId);
-            record.setUpdateBy(applicantName);
-            record.setValidFlag(true);
-            record.setDelFlag(false);
-            if (importMapper.insert(record) != 1) throw new ServiceException("保存上传记录失败");
+            insertImportRecord(record, saved);
         }
-        executeTaskService.createPendingTask(requestId);
-        return submissionResponse(requestId, submissionRequestNo, requestName, items.size());
+        return submitOrEnqueue(saved, MasterChangeApprovalType.forRequest(saved.getChangeType(), saved.getChangeSource()));
+    }
+
+    /**
+     * 先锁定模型并复核当前正式版本，再根据原记录状态生成变更明细并发起审批。
+     *
+     * @param instanceId 存放目标主数据的模型物化实例 ID
+     * @param request 目标记录集合、生命周期操作及申请原因
+     * @param single 是否为单条入口，影响错误提示和申请名称
+     * @param applicantId 发起维护申请的用户 ID
+     * @param applicantName 提交时记录的申请人姓名
+     * @param source 重新申请时关联的原申请，首次提交时为空
+     * @return 本次状态变更申请及新发起的流程实例信息
+     */
+    private MasterChangeRequestSubmitRespVO submitStatusChange(Long instanceId, MasterChangeRequestBatchSaveReqVO request,
+                                                               boolean single, Long applicantId, String applicantName, MasterChangeRequestDO source) {
+        submissionPositiveId(instanceId, "模型实例ID无效");
+        submissionPositiveId(applicantId, "请先登录再提交申请");
+        Long modelId = modelPublishedApi.getPublishedModelId(instanceId);
+        lockMaintenanceModel(modelId);
+        MasterModelRespDTO model = metadataService.getModel(instanceId, modelId);
+        // 重新申请需确认原模型版本仍在使用，不能把旧申请直接套用到新发布的结构上。
+        if (source != null && !Objects.equals(source.getModelVersionId(), model.getModelVersionId())) {
+            throw warning("主数据模型已变更，请从主数据工作区重新发起申请");
+        }
+        StatusSelection selection = validateStatusSelection(model, request, applicantId);
+        if (!selection.validation.isValid()) {
+            throw warning(single ? submissionValidationMessage(singleStatusValidation(selection.validation))
+                    : submissionValidationMessage(selection.validation));
+        }
+
+        String action = request.getAction();
+        int itemCount = selection.validation.getTotal();
+        String requestName = source != null ? source.getRequestName()
+                : submissionLimit(submissionSafe(model.getModelName()) + " · " + MasterLifecycleRules.actionLabel(action)
+                + (single ? "申请" : "申请（" + itemCount + "条）"), 128);
+        Map<Long, String> versions = dataVersionService.getCurrentVersionNumbers(
+                modelId, new ArrayList<>(selection.records.keySet()));
+        MasterChangeRequestDO saved = submissionInsertRequest(instanceId, model, model.getModelVersionId(),
+                MasterChangeApprovalType.STATUS_CHANGE.getChangeType(), request.getApplyReason(), submissionRequestNo(),
+                requestName, applicantId, applicantName, itemCount, "MANUAL", source == null ? null : source.getId());
+        List<MasterChangeRequestItemDO> items = new ArrayList<>(itemCount);
+        for (MasterChangeBatchValidateRespVO.RowResult row : selection.validation.getRows()) {
+            Long recordId = parsePositiveId(row.getRecordId());
+            Map<String, Object> current = selection.records.get(recordId);
+            String status = submissionValue(current.get("STATUS"));
+            String snapshot = submissionSerialize(submissionBusinessSnapshot(model, current));
+            MasterChangeRequestItemDO item = new MasterChangeRequestItemDO();
+            item.setRequestId(saved.getId());
+            item.setItemNo(row.getRowNo());
+            item.setMasterRecordId(recordId);
+            item.setChangeType(action);
+            // 状态操作不改业务字段，所以前后快照相同；实际变化由原状态和目标状态表示。
+            item.setBeforeData(snapshot);
+            item.setProposedData(snapshot);
+            item.setBeforeStatus(status);
+            item.setTargetStatus(MasterLifecycleRules.target(action, status));
+            item.setCurrentVersionNo(versions.get(recordId));
+            item.setRemark("状态变更申请明细");
+            changeRequestItemService.initializeItem(item, applicantId, applicantName);
+            items.add(item);
+        }
+        if (!changeRequestItemService.insertItems(items)) throw new ServiceException("建立状态申请明细失败");
+
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("modelId", toId(modelId));
+        variables.put("modelName", model.getModelName());
+        variables.put("action", action);
+        variables.put("itemCount", itemCount);
+        return submissionResponse(saved, approvals.submit(MasterChangeApprovalType.STATUS_CHANGE, saved, variables));
+    }
+
+    private void insertImportRecord(MasterChangeImportDO record, MasterChangeRequestDO request) {
+        record.setRequestId(request.getId());
+        record.setModelId(request.getModelId());
+        record.setModelVersionId(request.getModelVersionId());
+        record.setInstanceId(request.getInstanceId());
+        record.setCreatorId(request.getApplicantId());
+        record.setCreateBy(request.getApplicantName());
+        record.setCreateTime(request.getSubmitTime());
+        record.setUpdatorId(request.getApplicantId());
+        record.setUpdateBy(request.getApplicantName());
+        record.setUpdateTime(request.getSubmitTime());
+        record.setValidFlag(true);
+        record.setDelFlag(false);
+        if (importMapper.insert(record) != 1) throw new ServiceException("保存上传记录失败");
     }
 
     /**
@@ -1589,9 +2121,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
      */
     private void lockAndCheckPendingMaintenance(Long modelId, List<Long> recordIds) {
         if (recordIds.isEmpty()) return;
-        if (!java.util.Objects.equals(modelId, changeRequestMapper.lockModelForMaintenance(modelId))) {
-            throw new ServiceException("主数据模型不存在，无法提交申请");
-        }
+        lockMaintenanceModel(modelId);
         List<MasterChangeRequestItemQueryDTO> pending =
                 changeRequestMapper.selectPendingRecordRequests(modelId, recordIds);
         if (pending != null && !pending.isEmpty()) {
@@ -1599,12 +2129,10 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
     }
 
-    private String pendingMaintenanceMessage(Long modelId, Long recordId) {
-        List<MasterChangeRequestItemQueryDTO> pending = changeRequestMapper.selectPendingRecordRequests(
-                modelId, Collections.singletonList(recordId));
-        return pending == null || pending.isEmpty()
-                ? "主数据ID " + recordId + " 有尚未处理完成的申请，请刷新后重试"
-                : pendingMaintenanceMessage(pending.get(0));
+    private void lockMaintenanceModel(Long modelId) {
+        if (modelId == null || !Objects.equals(modelId, changeRequestMapper.lockModelForMaintenance(modelId))) {
+            throw new ServiceException("主数据模型不存在，无法提交申请");
+        }
     }
 
     private String pendingMaintenanceMessage(MasterChangeRequestItemQueryDTO conflict) {
@@ -1612,33 +2140,43 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 + conflict.getRequestNo() + "，请处理完成后再申请；本次申请未提交";
     }
 
-    private List<SubmissionItem> submissionBatchItems(Long instanceId, MasterModelRespDTO model,
-            MasterChangeRequestBatchSaveReqVO request, MasterChangeBatchValidateRespVO validation) {
+    /**
+     * 按提交顺序生成批量申请的写入快照。导入跳过无需处理的行，新增行生成自动编码后再次校验。
+     *
+     * @param model 当前发布实例的模型、业务字段和物理列映射
+     * @param request 批量修改的统一赋值或原始导入行
+     * @param validation 提交时重新校验得到的每行操作和目标 ID
+     * @param records 本次批量修改或导入校验时读取的原记录，作为变更前快照
+     * @return 要写入申请明细的快照列表，不包含按导入策略跳过的行
+     */
+    private List<SubmissionItem> submissionBatchItems(MasterModelRespDTO model,
+                                                      MasterChangeRequestBatchSaveReqVO request, MasterChangeBatchValidateRespVO validation,
+                                                      Map<Long, Map<String, Object>> records) {
         List<SubmissionItem> items = new ArrayList<>();
         List<Long> recordIds = new ArrayList<>();
         if ("BATCH_IMPORT".equals(request.getMode())) {
             for (MasterChangeBatchValidateRespVO.RowResult checked : validation.getRows()) {
-                Long recordId = submissionParseId(checked.getRecordId());
+                Long recordId = parsePositiveId(checked.getRecordId());
                 if (recordId != null && !"SKIP".equals(checked.getOperation())) recordIds.add(recordId);
             }
         } else {
-            for (String id : request.getRecordIds()) recordIds.add(submissionParseId(id));
+            for (String id : request.getRecordIds()) recordIds.add(parsePositiveId(id));
         }
         Map<Long, String> currentVersions = submissionCurrentVersions(model.getModelId(), recordIds);
         if ("BATCH_IMPORT".equals(request.getMode())) {
             List<MasterChangeRequestBatchSaveReqVO.ImportRow> rows = request.getRows();
             for (int i = 0; i < rows.size(); i++) {
+                // 校验结果保留原始行序，包括跳过的行。按下标取回对应结果后再排除跳过项。
                 MasterChangeBatchValidateRespVO.RowResult checked = validation.getRows().get(i);
                 if ("SKIP".equals(checked.getOperation())) continue;
-                Long recordId = submissionParseId(checked.getRecordId());
-                Map<String, Object> current = recordId == null ? Collections.emptyMap()
-                        : dataService.getRecord(instanceId, recordId);
+                Long recordId = parsePositiveId(checked.getRecordId());
+                Map<String, Object> current = recordId == null ? Collections.emptyMap() : records.get(recordId);
                 Map<String, String> before = recordId == null ? new LinkedHashMap<>()
                         : submissionBusinessSnapshot(model, current);
                 Map<String, String> values = rows.get(i).getValues() == null
                         ? new LinkedHashMap<>() : new LinkedHashMap<>(rows.get(i).getValues());
                 Map<String, String> proposed = "CREATE".equals(checked.getOperation())
-                        ? maintenanceValidator.withDefaultsForCreate(model, values) : new LinkedHashMap<>(values);
+                        ? maintenanceValidator.withDefaultsForCreate(model, values) : values;
                 if ("CREATE".equals(checked.getOperation())) {
                     automaticEncodingGenerator.generate(model, proposed);
                     Map<String, String> generatedErrors = maintenanceValidator.validate(model, proposed, null, false);
@@ -1655,7 +2193,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                         ? "UPDATE" : "CREATE", submissionSerialize(before),
                         submissionSerializePayload(proposed, null, "CREATE".equals(checked.getOperation()), model, recordId),
                         beforeStatus, "UPDATE".equals(checked.getOperation())
-                                ? beforeStatus : "1",
+                        ? beforeStatus : "1",
                         currentVersions.get(recordId)));
             }
             if (items.isEmpty()) throw warning("没有可处理的数据行，请检查导入方式和匹配键");
@@ -1663,25 +2201,21 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
 
         for (String id : request.getRecordIds()) {
-            Long recordId = submissionParseId(id);
-            Map<String, Object> current = dataService.getRecord(instanceId, recordId);
+            Long recordId = parsePositiveId(id);
+            Map<String, Object> current = records.get(recordId);
             Map<String, String> before = submissionBusinessSnapshot(model, current);
             String status = submissionValue(current.get("STATUS"));
-            if ("BATCH_STATUS".equals(request.getMode())) {
-                String action = request.getAction();
-                String target = MasterLifecycleRules.target(action, status);
-                items.add(new SubmissionItem(recordId, action, submissionSerialize(before), submissionSerialize(before),
-                        status, target, currentVersions.get(recordId)));
-            } else {
-                Map<String, String> proposed = new LinkedHashMap<>(request.getValues());
-                items.add(new SubmissionItem(recordId, "UPDATE", submissionSerialize(before), submissionSerialize(proposed),
-                        status, status, currentVersions.get(recordId)));
-            }
+            // 批量修改只保存勾选字段，不把校验时补齐的原值当作本次申请的修改内容。
+            Map<String, String> proposed = new LinkedHashMap<>(request.getValues());
+            items.add(new SubmissionItem(recordId, "UPDATE", submissionSerialize(before), submissionSerialize(proposed),
+                    status, status, currentVersions.get(recordId)));
         }
         return items;
     }
 
-    /** 保留原详情查询的版本异常语义：重复当前版本报错，其他查询失败时版本号为空。 */
+    /**
+     * 保留原详情查询的版本异常语义：重复当前版本报错，其他查询失败时版本号为空。
+     */
     private Map<Long, String> submissionCurrentVersions(Long modelId, List<Long> recordIds) {
         if (recordIds.isEmpty()) return Collections.emptyMap();
         try {
@@ -1694,12 +2228,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
     }
 
-    private Map<String, String> submissionProposedSingle(MasterModelRespDTO model,
-            MasterChangeRequestSaveReqVO request, Map<String, String> before) {
+    private Map<String, String> submissionProposedSingle(MasterModelRespDTO model, MasterChangeRequestSaveReqVO request) {
         String mode = request.getMode();
         boolean create = "CREATE".equals(mode);
-        boolean lifecycle = MasterLifecycleRules.isAction(mode);
-        if (lifecycle) return new LinkedHashMap<>(before);
         Map<String, String> proposed = create ? maintenanceValidator.withDefaults(model, request.getValues())
                 : new LinkedHashMap<>();
         if (request.getValues() != null) proposed.putAll(request.getValues());
@@ -1709,7 +2240,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
 
     private void submissionAddParentValue(MasterModelRespDTO model, String parentId, Map<String, String> values) {
         if ("CATEGORY".equals(model.getModelType()) && parentId != null) {
-            values.put("CATEGORY_ID", submissionTrim(parentId));
+            values.put("CATEGORY_ID", StringUtils.trimToEmpty(parentId));
         }
     }
 
@@ -1719,52 +2250,101 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return values;
     }
 
-    private long submissionInsertRequest(Long instanceId, MasterModelRespDTO model, Long modelVersionId, String mode,
-            String reason, String submissionRequestNo, String requestName, Long applicantId,
-            String applicantName, int itemCount, String changeSource) {
+    /**
+     * 建立申请头，绑定模型发布实例、版本及可选的原申请 ID。生成主键后才能写入对应明细。
+     */
+    private MasterChangeRequestDO submissionInsertRequest(Long instanceId, MasterModelRespDTO model, Long modelVersionId, String mode,
+                                                          String reason, String submissionRequestNo, String requestName, Long applicantId,
+                                                          String applicantName, int itemCount, String changeSource, Long sourceRequestId) {
         MasterChangeRequestDO request = new MasterChangeRequestDO();
         request.setRequestNo(submissionRequestNo);
         request.setModelId(model.getModelId());
         request.setModelVersionId(modelVersionId);
         request.setInstanceId(instanceId);
-        request.setExecutionId(UUID.randomUUID().toString().replace("-", ""));
-        request.setChangeType(MasterLifecycleRules.isAction(mode) || "BATCH_STATUS".equals(mode)
-                ? "STATUS_CHANGE"
-                : "BATCH_IMPORT".equals(mode) ? "BATCH_IMPORT" : mode);
+        request.setSourceRequestId(sourceRequestId);
+        request.setChangeType(mode);
         request.setChangeSource(changeSource);
         request.setRequestName(requestName);
+        request.setApplyReason(StringUtils.trimToEmpty(reason));
+        MasterChangeApprovalType approvalType = initializeRequest(request, applicantId, applicantName, itemCount);
+        if (approvalType != null && approvalType.usesDraft()) {
+            request.setRemark("主数据申请已保存，等待提交审批");
+        } else if (approvalType == MasterChangeApprovalType.BATCH_IMPORT) {
+            request.setRemark("已提交批量导入审批");
+        } else if (approvalType == MasterChangeApprovalType.STATUS_CHANGE) {
+            request.setRemark("已提交权威主数据状态变更审批");
+        } else {
+            request.setRemark("审核通过，等待执行器写入正式主数据");
+        }
+        if (changeRequestMapper.insert(request) != 1 || request.getId() == null) {
+            throw new ServiceException("建立申请记录失败");
+        }
+        return request;
+    }
+
+    /**
+     * 初始化执行标识、数量和审计信息。按操作及来源决定初始状态为草稿、审批中或直接通过。
+     *
+     * @return 需走流程的审批类型；无需审批时返回 null
+     */
+    private MasterChangeApprovalType initializeRequest(MasterChangeRequestDO request, Long applicantId,
+                                                       String applicantName, int itemCount) {
+        request.setExecutionId(UUID.randomUUID().toString().replace("-", ""));
         request.setApplicantId(applicantId);
         request.setApplicantName(submissionLimit(applicantName, 64));
-        request.setApplyReason(submissionTrim(reason));
-        // 本期免人工审批：申请落库即视为审核通过，正式数据仍由执行器异步写入。
-        request.setStatus("1");
         request.setExecuteStatus("0");
         request.setItemCount(itemCount);
         request.setSuccessItemCount(0);
         request.setFailItemCount(0);
-        request.setSubmitTime(new Date());
         request.setValidFlag(true);
         request.setDelFlag(false);
-        request.setCreateBy(submissionLimit(applicantName, 32));
+        String operatorName = submissionLimit(applicantName, 32);
+        request.setCreateBy(operatorName);
         request.setCreatorId(applicantId);
-        request.setUpdateBy(submissionLimit(applicantName, 32));
+        request.setUpdateBy(operatorName);
         request.setUpdatorId(applicantId);
-        request.setRemark("审核通过，等待执行器写入正式主数据");
-        if (changeRequestMapper.insert(request) != 1 || request.getId() == null) {
-            throw new ServiceException("建立申请记录失败");
+
+        MasterChangeApprovalType approvalType = MasterChangeApprovalType.forRequest(
+                request.getChangeType(), request.getChangeSource());
+        // 草稿正式送审时才记录提交时间；无需审批的申请直接标记通过，但执行状态仍为未执行。
+        if (approvalType != null && approvalType.usesDraft()) {
+            request.setStatus(MasterChangeApprovalService.DRAFT_STATUS);
+        } else {
+            request.setStatus(approvalType == null ? "1" : "0");
+            request.setSubmitTime(new Date());
         }
-        return request.getId();
+        return approvalType;
     }
 
-    private MasterChangeRequestSubmitRespVO submissionResponse(long requestId, String submissionRequestNo,
-            String requestName, int itemCount) {
+    /**
+     * 按业务配置选择启动审批或直接创建执行任务，两个入口都不在此处写入正式主数据。
+     */
+    private MasterChangeRequestSubmitRespVO submitOrEnqueue(MasterChangeRequestDO request,
+                                                            MasterChangeApprovalType approvalType) {
+        return approvalType == null ? enqueueDirectExecution(request)
+                : submissionResponse(request, approvals.submit(approvalType, request));
+    }
+
+    /**
+     * 为无需审批的申请创建待执行任务，响应中不填充流程实例 ID。
+     */
+    private MasterChangeRequestSubmitRespVO enqueueDirectExecution(MasterChangeRequestDO request) {
+        executeTaskService.createPendingTask(request.getId());
+        return submissionResponse(request, null);
+    }
+
+    /**
+     * 组装提交回执。有流程时展示流程实例 ID，否则沿用业务申请编号。
+     */
+    private MasterChangeRequestSubmitRespVO submissionResponse(MasterChangeRequestDO request, String processInstanceId) {
         MasterChangeRequestSubmitRespVO submissionResponse = new MasterChangeRequestSubmitRespVO();
-        submissionResponse.setRequestId(String.valueOf(requestId));
-        submissionResponse.setRequestNo(submissionRequestNo);
-        submissionResponse.setRequestName(requestName);
-        submissionResponse.setApprovalStatus("1");
-        submissionResponse.setItemCount(itemCount);
-        submissionResponse.setFlowStarted(false);
+        submissionResponse.setRequestId(toId(request.getId()));
+        submissionResponse.setRequestNo(processInstanceId != null ? processInstanceId : request.getRequestNo());
+        submissionResponse.setRequestName(request.getRequestName());
+        submissionResponse.setApprovalStatus(request.getStatus());
+        submissionResponse.setItemCount(request.getItemCount());
+        submissionResponse.setFlowStarted(processInstanceId != null);
+        submissionResponse.setProcessInstanceId(processInstanceId);
         return submissionResponse;
     }
 
@@ -1782,9 +2362,12 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return values;
     }
 
+    /**
+     * 仅修改主表时保留扁平字段快照；新增或包含子模型变更时使用分层结构，并冻结子模型变更内容。
+     */
     private String submissionSerializePayload(Map<String, String> values,
-            List<MasterChangeSubmodelSaveReqVO> submodelChanges, boolean create,
-            MasterModelRespDTO model, Long recordId) {
+                                              List<MasterChangeSubmodelSaveReqVO> submodelChanges, boolean create,
+                                              MasterModelRespDTO model, Long recordId) {
         if (!create && CollectionUtils.isEmpty(submodelChanges)) return submissionSerialize(values);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("values", values);
@@ -1813,7 +2396,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return "申请校验未通过";
     }
 
-    /** User-correctable submission conditions use the project warning business code. */
+    /**
+     * User-correctable submission conditions use the project warning business code.
+     */
     private ServiceException warning(String message) {
         return new ServiceException(message, HttpStatus.WARN);
     }
@@ -1824,7 +2409,9 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
         for (MasterChangeBatchValidateRespVO.RowResult row : validation.getRows()) {
             if (!row.getErrors().isEmpty()) {
-                return "批量申请第" + row.getRowNo() + "条校验未通过："
+                String record = MasterLifecycleRules.isAction(row.getOperation()) && row.getRecordId() != null
+                        ? "（主数据ID " + row.getRecordId() + "）" : "";
+                return "批量申请第" + row.getRowNo() + "条" + record + "校验未通过："
                         + row.getErrors().values().iterator().next();
             }
         }
@@ -1837,31 +2424,16 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
     }
 
     private String submissionSingleLabel(MasterChangeRequestSaveReqVO request) {
-        return MasterLifecycleRules.isAction(request.getMode()) ? "状态变更申请"
-                : ("CREATE".equals(request.getMode()) ? "新增"
+        return ("CREATE".equals(request.getMode()) ? "新增"
                 : "UPDATE".equals(request.getMode()) ? "修改" : request.getMode()) + "主数据申请";
     }
 
     private String submissionBatchLabel(MasterChangeRequestBatchSaveReqVO request) {
-        return "BATCH_STATUS".equals(request.getMode()) ? "批量状态申请"
-                : "BATCH_IMPORT".equals(request.getMode()) ? "批量导入申请" : "批量修改申请";
-    }
-
-    private Long submissionParseId(String submissionValue) {
-        try {
-            long id = Long.parseLong(submissionTrim(submissionValue));
-            return id > 0 ? id : null;
-        } catch (NumberFormatException ex) {
-            return null;
-        }
+        return "BATCH_IMPORT".equals(request.getMode()) ? "批量导入申请" : "批量修改申请";
     }
 
     private void submissionPositiveId(Long submissionValue, String message) {
         if (submissionValue == null || submissionValue <= 0) throw new ServiceException(message);
-    }
-
-    private String submissionTrim(String submissionValue) {
-        return submissionValue == null ? "" : submissionValue.trim();
     }
 
     private String submissionSafe(String submissionValue) {
@@ -1877,37 +2449,11 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return input == null ? null : String.valueOf(input);
     }
 
-    private static final class SubmissionItem {
-        private final Long recordId;
-        private final String changeType;
-        private final String beforeData;
-        private final String proposedData;
-        private final String beforeStatus;
-        private final String targetStatus;
-        private final String currentVersionNo;
-
-        private SubmissionItem(Long recordId, String changeType, String beforeData,
-                String proposedData, String beforeStatus, String targetStatus, String currentVersionNo) {
-            this.recordId = recordId;
-            this.changeType = changeType;
-            this.beforeData = beforeData;
-            this.proposedData = proposedData;
-            this.beforeStatus = beforeStatus;
-            this.targetStatus = targetStatus;
-            this.currentVersionNo = currentVersionNo;
-        }
-    }
-
-    private static final int IMPORT_MAX_ROWS = 500;
-    private static final long MAX_BYTES = 5L * 1024 * 1024;
-    private static final Pattern IMPORT_IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_$]*");
-
-
     /**
      * 解析导入文件，不写入业务表。
      *
      * @param instanceId 模型物化实例 ID
-     * @param file 待解析的 CSV 或 XLSX 文件
+     * @param file       待解析的 CSV 或 XLSX 文件
      * @return 解析后的表头、数据行及文件格式问题
      */
     @Override
@@ -1933,7 +2479,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
      * 按当前模型字段生成导入模板。
      *
      * @param instanceId 模型物化实例 ID
-     * @param response 用于写入导出文件的 HTTP 响应
+     * @param response   用于写入导出文件的 HTTP 响应
      */
     @Override
     public void writeImportTemplate(Long instanceId, HttpServletResponse response) throws IOException {
@@ -1965,7 +2511,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 if (field != null) column.setDataType(field.getDataType());
                 templateColumns.add(column);
             }
-            MasterEditableWorkbook.attach(book, sheet, model, templateColumns, choices, IMPORT_MAX_ROWS);
+            MasterEditableWorkbook.attach(book, sheet, model, templateColumns, choices, MAX_ROWS);
             Sheet guide = book.createSheet("字段填写说明");
             String[] guideHeaders = {"字段编码", "字段名称", "数据类型", "必填", "唯一", "长度", "精度", "默认值", "填写说明"};
             Row guideHeader = guide.createRow(0);
@@ -2003,8 +2549,11 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         }
     }
 
+    /**
+     * 为导入模板选择日期、日期时间或文本样式，忽略字段类型后附带的精度参数。
+     */
     private CellStyle templateDateStyle(MasterFieldRespDTO field, CellStyle textStyle,
-            CellStyle dateStyle, CellStyle dateTimeStyle) {
+                                        CellStyle dateStyle, CellStyle dateTimeStyle) {
         if (field == null || field.getDataType() == null) return textStyle;
         String type = field.getDataType().trim().toUpperCase(Locale.ROOT).replaceAll("\\(.*\\)$", "");
         if ("DATE".equals(type)) return dateStyle;
@@ -2016,28 +2565,36 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return value == null ? "" : value;
     }
 
+    /**
+     * 按唯一约束、数据类型和字段说明生成导入模板填写提示，说明空值与未提交列的区别。
+     */
     private String importFieldGuide(MasterFieldRespDTO field) {
         List<String> rules = new ArrayList<>();
-        if (Boolean.TRUE.equals(field.getUnique())) rules.add("唯一业务键，可选择用于匹配现有数据；选为匹配业务键时必填，非空值不可重复");
+        if (Boolean.TRUE.equals(field.getUnique()))
+            rules.add("唯一业务键，可选择用于匹配现有数据；选为匹配业务键时必填，非空值不可重复");
         String type = field.getDataType() == null ? "" : field.getDataType().toUpperCase(Locale.ROOT);
         if ("DATE".equals(type)) rules.add("格式：yyyy-MM-dd；支持年月日以 / 或 . 分隔，上传后自动转换");
         else if ("DATETIME".equals(type) || "TIMESTAMP".equals(type)) {
             rules.add("格式：yyyy-MM-dd HH:mm:ss；支持年月日以 / 或 . 分隔；只填日期时补为当天00:00:00，省略秒时补00秒");
-        }
-        else if ("BOOLEAN".equals(type)) rules.add("填写 true 或 false");
-        else if (Arrays.asList("INTEGER", "INT", "BIGINT", "LONG").contains(type)) rules.add("填写整数；超过15位时必须使用文本单元格");
-        else if (Arrays.asList("DECIMAL", "NUMBER", "DOUBLE", "FLOAT").contains(type)) rules.add("填写数字，不含千位分隔符");
+        } else if ("BOOLEAN".equals(type)) rules.add("填写 true 或 false");
+        else if (Arrays.asList("INTEGER", "INT", "BIGINT", "LONG").contains(type))
+            rules.add("填写整数；超过15位时必须使用文本单元格");
+        else if (Arrays.asList("DECIMAL", "NUMBER", "DOUBLE", "FLOAT").contains(type))
+            rules.add("填写数字，不含千位分隔符");
         rules.add("表头字段为空表示清空；更新时未包含在表头的字段保持原值；禁止公式");
         if (field.getComment() != null && !field.getComment().isEmpty()) rules.add(field.getComment());
         return String.join("；", rules);
     }
 
+    /**
+     * 严格按 UTF-8 读取 CSV，无法解码的内容不使用替换字符继续导入。
+     */
     private MasterChangeImportParseRespVO parseCsv(MasterModelRespDTO model, InputStream input)
             throws IOException {
         try (Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT));
-                CSVParser parser = new CSVParser(reader, CSVFormat.DEFAULT.builder().setIgnoreEmptyLines(false).build())) {
+             CSVParser parser = new CSVParser(reader, CSVFormat.DEFAULT.builder().setIgnoreEmptyLines(false).build())) {
             Iterator<CSVRecord> records = parser.iterator();
             if (!records.hasNext()) throw warning("导入文件缺少表头");
             CSVRecord header = records.next();
@@ -2050,7 +2607,7 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
             Map<String, MasterFieldRespDTO> fieldsByCode = importFieldsByCode(model);
             // hasNext 会预读整条记录，必须先记下起始行，才能正确定位包含换行的字段。
             for (int rowNo = (int) parser.getCurrentLineNumber() + 1; records.hasNext();
-                    rowNo = (int) parser.getCurrentLineNumber() + 1) {
+                 rowNo = (int) parser.getCurrentLineNumber() + 1) {
                 CSVRecord record = records.next();
                 if (record.size() == 1 && record.get(0).trim().isEmpty()) continue;
                 if (record.size() != names.size()) {
@@ -2153,11 +2710,14 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return fields;
     }
 
+    /**
+     * 忽略整行空白数据，按表头映射业务字段并保留文件行号，供导入校验精确定位错误。
+     */
     private void appendRow(MasterChangeImportParseRespVO result, MasterModelRespDTO model,
-            List<String> names, List<String> values, int rowNo, Map<String, ReferenceValues> choices,
-            MasterEditableWorkbook.Binding binding, Map<String, MasterFieldRespDTO> fieldsByCode) {
+                           List<String> names, List<String> values, int rowNo, Map<String, ReferenceValues> choices,
+                           MasterEditableWorkbook.Binding binding, Map<String, MasterFieldRespDTO> fieldsByCode) {
         if (values.stream().allMatch(value -> value == null || value.trim().isEmpty())) return;
-        if (result.getRows().size() >= IMPORT_MAX_ROWS) throw warning("单批最多导入500行数据");
+        if (result.getRows().size() >= MAX_ROWS) throw warning("单批最多导入500行数据");
         MasterChangeRequestBatchSaveReqVO.ImportRow row = new MasterChangeRequestBatchSaveReqVO.ImportRow();
         row.setRowNo(rowNo);
         Map<String, String> fields = new LinkedHashMap<>();
@@ -2173,7 +2733,8 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 MasterFieldRespDTO field = fieldsByCode.get(code);
                 ReferenceValues fieldChoices = choices.get(code);
                 try {
-                    if (fieldChoices != null) value = fieldChoices.resolve(value, binding == null ? null : binding.options(code));
+                    if (fieldChoices != null)
+                        value = fieldChoices.resolve(value, binding == null ? null : binding.options(code));
                 } catch (ServiceException ex) {
                     String fieldName = field != null && approvalHasText(field.getName()) ? field.getName() : code;
                     throw new ServiceException("第" + rowNo + "行「" + fieldName + "」：" + ex.getMessage(),
@@ -2208,8 +2769,11 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         if (!business) throw warning("导入文件至少包含一个业务字段");
     }
 
+    /**
+     * 优先按允许的字段编码识别表头，再匹配分类父级别名或唯一的字段名称。重名时拒绝推断。
+     */
     private String resolveHeader(MasterModelRespDTO model, Set<String> allowed,
-            Map<String, List<String>> nameAliases, String originalName) {
+                                 Map<String, List<String>> nameAliases, String originalName) {
         if (allowed.contains(originalName)) return originalName;
         if ("CATEGORY".equals(model.getModelType())
                 && ("上级类目ID".equalsIgnoreCase(originalName)
@@ -2234,16 +2798,19 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
         return codes;
     }
 
+    /**
+     * 按模型字段顺序选择允许导入的列，排除系统字段、保留编码及由系统生成的自动编码。
+     */
     private List<MasterFieldRespDTO> importableFields(MasterModelRespDTO model) {
         List<MasterFieldRespDTO> fields = new ArrayList<>(model.getFields());
         fields.sort(Comparator.comparing((MasterFieldRespDTO field) ->
-                field.getSortOrder() == null ? 0 : field.getSortOrder())
+                        field.getSortOrder() == null ? 0 : field.getSortOrder())
                 .thenComparing(field -> field.getId() == null ? Long.MAX_VALUE : field.getId()));
         List<MasterFieldRespDTO> importable = new ArrayList<>();
         Set<String> automaticFields = maintenanceValidator.automaticFieldCodes(model);
         for (MasterFieldRespDTO field : fields) {
-            if (!"SYSTEM".equalsIgnoreCase(field.getCategory()) && field.getCode() != null
-                    && IMPORT_IDENTIFIER.matcher(field.getCode()).matches() && !reserved(field.getCode())
+            if (!"SYSTEM".equalsIgnoreCase(field.getCategory()) && batchSafeIdentifier(field.getCode())
+                    && !reserved(field.getCode())
                     && !automaticFields.contains(field.getCode().toUpperCase(Locale.ROOT))) {
                 importable.add(field);
             }
@@ -2258,6 +2825,69 @@ public class MasterChangeRequestServiceImpl implements IMasterChangeRequestServi
                 || "SORT_ORDER".equalsIgnoreCase(code) || "DATA_SOURCE".equalsIgnoreCase(code)
                 || "CREATED_TIME".equalsIgnoreCase(code) || "UPDATED_TIME".equalsIgnoreCase(code)
                 || "CREATE_TIME".equalsIgnoreCase(code) || "UPDATE_TIME".equalsIgnoreCase(code);
+    }
+
+    /**
+     * 状态变更校验结果及对应的正式数据，避免生成审批明细时再次读取不同状态。
+     */
+    @RequiredArgsConstructor
+    private static final class StatusSelection {
+        /**
+         * 批次及每条记录的校验结果。
+         */
+        private final MasterChangeBatchValidateRespVO validation;
+        /**
+         * 以主数据 ID 为键的原记录，提供变更前状态与字段值。
+         */
+        private final Map<Long, Map<String, Object>> records;
+    }
+
+    /**
+     * 一条待保存的批量申请明细，区分主数据版本、业务字段快照和生命周期状态。
+     */
+    private static final class SubmissionItem {
+        /**
+         * 被修改的主数据 ID，新增行尚未分配时为空。
+         */
+        private final Long recordId;
+        /**
+         * 该行实际执行的操作，批量导入可拆为 CREATE 或 UPDATE。
+         */
+        private final String changeType;
+        /**
+         * 变更前的业务字段 JSON 快照。
+         */
+        private final String beforeData;
+        /**
+         * 本行拟写入的字段 JSON，批量修改时只包含选中的字段。
+         */
+        private final String proposedData;
+        /**
+         * 提交时的主数据状态，新增行使用初始状态。
+         */
+        private final String beforeStatus;
+        /**
+         * 申请生效后的目标状态，普通字段修改沿用原状态。
+         */
+        private final String targetStatus;
+        /**
+         * 提交时的主数据记录版本号，不是模型版本号。
+         */
+        private final String currentVersionNo;
+
+        /**
+         * 将同一条记录的字段快照、生命周期状态和校验时的版本号保存到一起，供后续写入申请明细。
+         */
+        private SubmissionItem(Long recordId, String changeType, String beforeData,
+                               String proposedData, String beforeStatus, String targetStatus, String currentVersionNo) {
+            this.recordId = recordId;
+            this.changeType = changeType;
+            this.beforeData = beforeData;
+            this.proposedData = proposedData;
+            this.beforeStatus = beforeStatus;
+            this.targetStatus = targetStatus;
+            this.currentVersionNo = currentVersionNo;
+        }
     }
 
 }

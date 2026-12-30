@@ -28,29 +28,19 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import tech.qiantong.qdata.mdm.common.annotation.Log;
 import tech.qiantong.qdata.mdm.common.core.controller.BaseController;
 import tech.qiantong.qdata.mdm.common.core.domain.CommonResult;
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
 import tech.qiantong.qdata.mdm.common.enums.BusinessType;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergeFieldAdjustReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingActionReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingApprovalRecordRespVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingDetailRespVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingLogPageReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingPageReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingRespVO;
+import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.*;
 import tech.qiantong.qdata.mdm.merge.service.manage.IMergeManageService;
+import tech.qiantong.qdata.mdm.merge.approval.MergeApprovalHistoryService;
 
 import javax.annotation.Resource;
 import javax.validation.Valid;
+import java.util.List;
 
 /**
  * 合并管理
@@ -65,6 +55,9 @@ import javax.validation.Valid;
 public class MergeManageController extends BaseController {
     @Resource
     private IMergeManageService mergeManageService;
+
+    @Resource
+    private MergeApprovalHistoryService approvalHistoryService;
 
     @Operation(summary = "查询待提交结果")
     @PreAuthorize("@ss.hasPermi('merge:manage:list')")
@@ -81,13 +74,35 @@ public class MergeManageController extends BaseController {
     }
 
     /**
+     * 读取指定送审实例的结果与来源对照。只读查看和办理分别按工作流权限校验。
+     */
+    @Operation(summary = "按审批任务读取合并审批内容")
+    @GetMapping("/{id}/approval-detail")
+    public CommonResult<MergePendingApprovalDetailRespVO> approvalDetail(
+            @PathVariable("id") Long id, @RequestParam("processInstanceId") String processInstanceId,
+            @RequestParam(value = "taskId", required = false) String taskId,
+            @RequestParam(value = "readOnly", defaultValue = "false") boolean readOnly) {
+        return CommonResult.success(approvalHistoryService.detail(id, processInstanceId, taskId, readOnly));
+    }
+
+    /**
+     * 按送审次数返回审批历史，不包含调整、确认等普通操作日志。
+     */
+    @Operation(summary = "按提交实例查询合并审批历史")
+    @PreAuthorize("@ss.hasPermi('merge:manage:query')")
+    @GetMapping("/{id}/approval-history")
+    public CommonResult<List<MergeApprovalHistoryRespVO>> approvalHistory(@PathVariable("id") Long id) {
+        return CommonResult.success(approvalHistoryService.records(id));
+    }
+
+    /**
      * 分页查询当前结果的审批与流转记录。
      *
-     * @param id 待合并结果编号
+     * @param id    待合并结果编号
      * @param reqVO 分页参数
      * @return 审批与流转记录分页结果
      */
-    @Operation(summary = "查询合并结果审批记录")
+    @Operation(summary = "查询合并结果处理记录")
     @PreAuthorize("@ss.hasPermi('merge:manage:query')")
     @GetMapping("/{id}/approval-records")
     public CommonResult<PageResult<MergePendingApprovalRecordRespVO>> approvalRecords(

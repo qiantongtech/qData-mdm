@@ -24,6 +24,10 @@
 
 package tech.qiantong.qdata.mdm.quality.service.qualityIssueTask;
 
+import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalRespDTO;
+import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.QualityIssueTaskApprovalDetailRespVO;
+import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.QualityIssueTaskApprovalPageReqVO;
+import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.QualityIssueTaskApprovalRecordRespVO;
 import com.baomidou.mybatisplus.extension.service.IService;
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
 import tech.qiantong.qdata.mdm.quality.controller.admin.qualityIssueTask.vo.QualityIssueTaskStatusCountRespVO;
@@ -80,7 +84,35 @@ public interface IQualityIssueTaskService extends IService<QualityIssueTaskDO> {
     /** 批量删除尚未开始整改的任务及其下发明细。 */
     int deleteQualityIssueTasks(List<Long> ids, Long userId, String userName);
 
-    /** 提交或撤回审批，仅在待审批和审批中之间切换。 */
+    /**
+     * 根据流程结束结果更新整改任务与本次审批记录
+     *
+     * @param approval 流程审批结果
+     */
+    void finishApproval(ApprovalRespDTO approval);
+
+    /**
+     * 按流程实例查询提交时的整改审批快照
+     *
+     * @param id                整改任务 ID
+     * @param processInstanceId 流程实例 ID
+     * @param taskId            流程任务 ID，从业务入口只读查看时可为空
+     * @param readOnly          是否只读查看
+     * @return 整改审批快照
+     */
+    QualityIssueTaskApprovalDetailRespVO getApprovalDetail(Long id, String processInstanceId, String taskId, boolean readOnly);
+
+    /**
+     * 分页查询整改任务的审批记录
+     *
+     * @param id   整改任务 ID
+     * @param page 申请编号、审批业务类型、审批状态及分页排序参数
+     * @return 审批记录及当前用户的查看权限
+     */
+    PageResult<QualityIssueTaskApprovalRecordRespVO> getApprovalRecords(
+            Long id, QualityIssueTaskApprovalPageReqVO page);
+
+    /** 提交待审批或已驳回任务，或者撤回当前审批。 */
     int updateApprovalStatus(Long id, boolean submit, Long updaterId, String updateBy);
 
     /**

@@ -43,6 +43,6 @@ public class MasterChangeRequestQueryDTO {
     private String requestNameLike;
     /** 申请明细关联的主数据记录 ID。 */
     private Long masterDataId;
-    /** 分类分支记录 ID 分批列表，每批最多 500 个。 */
-    private List<List<Long>> categoryRecordIdBatches;
+    /** 符合主数据名称、来源或分类筛选的记录 ID，每批最多 500 个。 */
+    private List<List<Long>> recordIdBatches;
 }

@@ -28,11 +28,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import tech.qiantong.qdata.mdm.common.core.domain.BaseEntity;
 
+import javax.validation.Valid;
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.Pattern;
-import javax.validation.Valid;
-import javax.validation.groups.ConvertGroup;
 import javax.validation.constraints.Size;
+import javax.validation.groups.ConvertGroup;
 import java.util.List;
 
 /**
@@ -82,8 +82,17 @@ public class ModelBaseSaveReqVO extends BaseEntity {
     @Size(max = 512, message = "模型类型长度不能超过512个字符")
     private String type;
 
+    /**
+     * 打开编辑页时的版本 ID。保存时与当前版本指针比对，防止覆盖后续修订。
+     */
     @Schema(description = "版本id", example = "")
     private Long versionId;
+
+    /**
+     * 同一版本从草稿或修订中转为已发布时 ID 不变，需同时核对编辑时的状态。
+     */
+    @Schema(description = "打开编辑页时的版本状态，用于识别编辑期间同一版本已发布的情况")
+    private Long expectedVersionStatus;
 
     @Schema(description = "模型业务说明", example = "")
     @Size(max = 256, message = "描述长度不能超过256个字符")
@@ -95,6 +104,9 @@ public class ModelBaseSaveReqVO extends BaseEntity {
     @Schema(description = "逻辑删除标志", example = "")
     private Boolean delFlag;
 
+    /**
+     * 本次提交的字段集合。修改时 null 表示不处理字段，空列表表示移除全部字段。
+     */
     @Schema(description = "模型字段")
     @Valid
     @ConvertGroup(to = ModelColumnSaveReqVO.Required.class)

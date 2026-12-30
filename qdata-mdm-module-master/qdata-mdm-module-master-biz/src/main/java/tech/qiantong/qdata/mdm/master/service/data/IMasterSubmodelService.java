@@ -47,7 +47,7 @@ public interface IMasterSubmodelService {
             List<MasterChangeSubmodelSaveReqVO> changes);
 
     WritePlan planChanges(MasterModelRespDTO mainModel, String mainMode, Long mainRecordId,
-            String proposedData, MasterChangeRequestDO request);
+            String proposedData, MasterChangeRequestDO request, java.sql.Timestamp writeTime);
 
     @Value
     class WritePlan {

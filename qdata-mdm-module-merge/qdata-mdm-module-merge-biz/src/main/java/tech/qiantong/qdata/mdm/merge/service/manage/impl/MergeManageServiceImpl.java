@@ -30,51 +30,36 @@ import org.springframework.transaction.annotation.Transactional;
 import tech.qiantong.qdata.mdm.common.constant.HttpStatus;
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergeFieldAdjustItemVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergeFieldAdjustReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingActionReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingApprovalRecordRespVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingDetailRespVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingLogPageReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingPageReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingRespVO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergePendingMasterDO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergePendingMasterFieldDO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergePendingMasterLogDO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergeQualityLogDO;
-import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergeRecordDO;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergePendingMasterFieldMapper;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergePendingMasterLogMapper;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergePendingMasterMapper;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergeQualityLogMapper;
-import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.MergeRecordMapper;
+import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalApi;
+import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalStatusEnum;
+import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalRespDTO;
+import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalSubmitReqDTO;
+import tech.qiantong.qdata.mdm.master.change.dto.MasterChangeRequestSubmitReqDTO;
+import tech.qiantong.qdata.mdm.master.change.dto.MasterChangeRequestSubmitRespDTO;
+import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestDO;
+import tech.qiantong.qdata.mdm.master.dal.mapper.change.MasterChangeRequestMapper;
+import tech.qiantong.qdata.mdm.master.service.change.maintenance.MaintenanceData;
+import tech.qiantong.qdata.mdm.master.service.change.service.MasterChangeRequestApi;
+import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.*;
+import tech.qiantong.qdata.mdm.merge.dal.dataobject.*;
+import tech.qiantong.qdata.mdm.merge.dal.mapper.manage.*;
 import tech.qiantong.qdata.mdm.merge.enums.MergeCodes;
 import tech.qiantong.qdata.mdm.merge.service.manage.IMergeManageQualityService;
 import tech.qiantong.qdata.mdm.merge.service.manage.IMergeManageQueryService;
 import tech.qiantong.qdata.mdm.merge.service.manage.IMergeManageService;
+import tech.qiantong.qdata.mdm.merge.approval.MergeResultApprovalHandler;
 import tech.qiantong.qdata.mdm.merge.service.source.IMergeSourceSnapshotService;
 import tech.qiantong.qdata.mdm.merge.support.MergeAudit;
 import tech.qiantong.qdata.mdm.merge.support.MergeJson;
 import tech.qiantong.qdata.mdm.merge.support.SourceSnapshot;
 import tech.qiantong.qdata.mdm.merge.utils.manage.MergeManageFieldUtils;
-import tech.qiantong.qdata.mdm.master.change.dto.MasterChangeRequestSubmitReqDTO;
-import tech.qiantong.qdata.mdm.master.change.dto.MasterChangeRequestSubmitRespDTO;
-import tech.qiantong.qdata.mdm.master.service.change.service.MasterChangeRequestApi;
 import tech.qiantong.qdata.mdm.model.base.dto.ModelPublishedRespDTO;
 import tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelColumnDO;
 import tech.qiantong.qdata.mdm.model.dal.mapper.base.ModelColumnMapper;
 import tech.qiantong.qdata.mdm.model.service.base.service.ModelPublishedApi;
 
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import javax.annotation.Resource;
+import java.util.*;
 
 /**
  * 合并管理写操作编排，负责状态流转、事务和业务审计。
@@ -115,7 +100,40 @@ public class MergeManageServiceImpl implements IMergeManageService {
     private MasterChangeRequestApi masterChangeRequestApi;
 
     @Resource
+    private MasterChangeRequestMapper masterChangeRequestMapper;
+
+    @Resource
+    private ApprovalApi approvalApi;
+
+    @Resource
     private ModelPublishedApi modelPublishedApi;
+
+    /**
+     * 合并快照保留原始编码；维护表单按大写逻辑编码取值，日期按模型类型传递。
+     */
+    static Map<String, String> maintenanceValues(List<MergePendingMasterFieldDO> fields,
+                                                 Map<Long, ModelColumnDO> modelColumns) {
+        Map<String, String> values = new LinkedHashMap<>();
+        for (MergePendingMasterFieldDO field : fields) {
+            ModelColumnDO column = modelColumns.get(field.getModelColumnId());
+            if (column == null || MergeAudit.text(column.getCode()).isEmpty()
+                    || !column.getCode().equalsIgnoreCase(field.getFieldPath())) {
+                throw new ServiceException("合并字段与模型不匹配：" + field.getFieldPath());
+            }
+            if (MergeManageFieldUtils.autoGenerated(column)) continue;
+            String code = column.getCode().toUpperCase(Locale.ROOT);
+            String type = column.getDataType();
+            String value = MergeAudit.text(field.getFinalValue());
+            if (("DATE".equalsIgnoreCase(type) || "DATETIME".equalsIgnoreCase(type)
+                    || "TIMESTAMP".equalsIgnoreCase(type)) && value.matches("[0-9]{13}")) {
+                value = MaintenanceData.fieldText(new Date(Long.parseLong(value)), type);
+            }
+            if (values.put(code, value) != null) {
+                throw new ServiceException("合并字段编码重复：" + code);
+            }
+        }
+        return values;
+    }
 
     /**
      * 分页查询合并结果及关联展示数据。
@@ -137,7 +155,7 @@ public class MergeManageServiceImpl implements IMergeManageService {
      * 查询合并结果的审批与流转记录分页。
      *
      * @param pendingId 待合并结果编号
-     * @param reqVO 分页参数
+     * @param reqVO     分页参数
      * @return 审批与流转记录分页数据
      */
     @Override
@@ -190,8 +208,8 @@ public class MergeManageServiceImpl implements IMergeManageService {
             boolean sameChoice = systemRecommended
                     ? MergeCodes.NO.equals(field.getManualOverrideFlag())
                     : MergeCodes.YES.equals(field.getManualOverrideFlag())
-                            && Objects.equals(field.getValueSourceType(), item.getValueSourceType())
-                            && Objects.equals(field.getSourceVersionId(), item.getSourceVersionId());
+                    && Objects.equals(field.getValueSourceType(), item.getValueSourceType())
+                    && Objects.equals(field.getSourceVersionId(), item.getSourceVersionId());
             if (MergeAudit.same(field.getFinalValue(), finalValue)
                     && MergeAudit.same(field.getAdjustReason(), MergeAudit.text(item.getAdjustReason()))
                     && sameChoice) {
@@ -216,8 +234,8 @@ public class MergeManageServiceImpl implements IMergeManageService {
      * 恢复推荐值或记录人工覆盖；选源必须匹配固定版本，重新处理覆盖推荐值时必须填写原因。
      */
     private void applyFieldValue(MergePendingMasterFieldDO field, ModelColumnDO column,
-            MergeFieldAdjustItemVO item, String finalValue,
-            List<SourceSnapshot> snapshots, String processType, boolean requireAdjustReason) {
+                                 MergeFieldAdjustItemVO item, String finalValue,
+                                 List<SourceSnapshot> snapshots, String processType, boolean requireAdjustReason) {
         String recommended = MergeAudit.text(field.getRecommendedValue());
         boolean systemRecommended = isSystemRecommended(item, field, finalValue, column);
         if (systemRecommended) {
@@ -249,15 +267,19 @@ public class MergeManageServiceImpl implements IMergeManageService {
         field.setAdjustReason(MergeAudit.cut(MergeAudit.text(item.getAdjustReason()), 1000));
     }
 
-    /** 显式选择标记优先；旧调用按最终值是否等于推荐值兼容处理。 */
+    /**
+     * 显式选择标记优先；旧调用按最终值是否等于推荐值兼容处理。
+     */
     private boolean isSystemRecommended(MergeFieldAdjustItemVO item, MergePendingMasterFieldDO field,
-            String finalValue, ModelColumnDO column) {
+                                        String finalValue, ModelColumnDO column) {
         return item.getSystemRecommended() != null
                 ? item.getSystemRecommended()
                 : sameFieldValue(column, finalValue, field.getRecommendedValue());
     }
 
-    /** 布尔字段按语义比较数据库值与“是/否”展示值。 */
+    /**
+     * 布尔字段按语义比较数据库值与“是/否”展示值。
+     */
     private boolean sameFieldValue(ModelColumnDO column, String left, String right) {
         String dataType = column == null || column.getDataType() == null
                 ? "" : column.getDataType().trim().toUpperCase(java.util.Locale.ROOT);
@@ -284,7 +306,7 @@ public class MergeManageServiceImpl implements IMergeManageService {
      * 字段发生变化后递增结果版本，使原质量结论失效并记录调整前后的内容。
      */
     private void saveAdjustedResult(MergePendingMasterDO pending, List<MergePendingMasterFieldDO> fields,
-            Long operatorId, String operatorName) {
+                                    Long operatorId, String operatorName) {
         String before = pending.getResultData();
         String after = resultJson(fields);
         int beforeVersion = pending.getResultVersionNo() == null ? 1 : pending.getResultVersionNo();
@@ -383,6 +405,14 @@ public class MergeManageServiceImpl implements IMergeManageService {
                 && !Objects.equals(pending.getStatus(), MergeCodes.PENDING_CANCELLED)) {
             throw new ServiceException("质量未通过，不能提交审批", HttpStatus.WARN);
         }
+        if (pending.getRequestId() != null) {
+            // 生效失败的结果可重新处理；旧申请仍在执行或已经生效时不可再次签发。
+            MasterChangeRequestDO previous = masterChangeRequestMapper.selectById(pending.getRequestId());
+            if (previous == null || !("4".equals(previous.getExecuteStatus())
+                    || ("3".equals(previous.getExecuteStatus()) && Integer.valueOf(0).equals(previous.getSuccessItemCount())))) {
+                throw new ServiceException("已有主数据维护申请，不能重复提交", HttpStatus.WARN);
+            }
+        }
         MergeQualityLogDO qualityLog = pending.getQualityLogId() == null ? null
                 : mergeQualityLogMapper.selectById(pending.getQualityLogId());
         if (qualityLog == null || !MergeCodes.QUALITY_PASS.equals(qualityLog.getStatus())
@@ -391,24 +421,121 @@ public class MergeManageServiceImpl implements IMergeManageService {
                 || !qualityLog.getResultVersionNo().equals(pending.getResultVersionNo())) {
             throw new ServiceException("质量结果已失效，请重新检测", HttpStatus.WARN);
         }
+        ModelPublishedRespDTO published = publishedModel(pending);
+        String reason = MergeAudit.text(reqVO.getReason());
+        if (reason.isEmpty()) {
+            reason = "多源融合结果提交";
+        }
+        if (reason.length() > 500) {
+            throw new ServiceException("申请原因不能超过500字", HttpStatus.WARN);
+        }
+        Map<String, String> values = masterValues(pending);
+        String invalid = masterValidationError(published, values);
+        if (invalid != null) throw new ServiceException(invalid, HttpStatus.WARN);
+        Map<String, Object> form = new LinkedHashMap<>();
+        form.put("pendingId", pending.getId().toString());
+        form.put("modelName", published.getName());
+        form.put("resultData", pending.getResultData());
+        form.put("reason", reason);
+        ApprovalRespDTO approval = approvalApi.submit(ApprovalSubmitReqDTO.builder()
+                .bizType(MergeResultApprovalHandler.BIZ_TYPE).bizId(pending.getId().toString())
+                .starterUserId(operatorId).starterName(operatorName).formData(form).build());
+        if (approval == null || MergeAudit.text(approval.getProcessInstanceId()).isEmpty()) {
+            throw new ServiceException("审批流程未返回实例编号");
+        }
+        pending.setFlowInstanceId(approval.getProcessInstanceId());
+        pending.setStatus(MergeCodes.PENDING_APPROVING);
+        if (pending.getRequestId() != null || pending.getErrorMessage() != null) {
+            mergePendingMasterMapper.clearPreviousApprovalResult(pending.getId());
+            pending.setRequestId(null);
+            pending.setErrorMessage(null);
+        }
+        saveApprovalAction(pending, MergeCodes.LOG_SUBMIT, operatorId, operatorName, reason);
+    }
+
+    /**
+     * 审批发起及通过时核对模型版本，避免向其他版本的模型写入结果。
+     */
+    private ModelPublishedRespDTO publishedModel(MergePendingMasterDO pending) {
         ModelPublishedRespDTO published = modelPublishedApi.getPublishedModel(pending.getModelId());
         if (published == null || published.getInstanceId() == null
                 || !Objects.equals(published.getVersionId(), pending.getModelVersionId())) {
             throw new ServiceException("当前模型没有可用的成功发布版本，不能提交合并申请", HttpStatus.WARN);
         }
+        return published;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void finishApproval(ApprovalRespDTO approval) {
+        MergePendingMasterDO pending = lockPendingOrThrow(Long.valueOf(approval.getBizId()));
+        // 回调可能重试或迟于重新提交。持有结果行锁后只处理本次仍在审批的实例。
+        if (!MergeCodes.PENDING_APPROVING.equals(pending.getStatus())
+                || !Objects.equals(pending.getFlowInstanceId(), approval.getProcessInstanceId())
+                || MergeAudit.text(approval.getProcessInstanceId()).isEmpty()) {
+            return;
+        }
+        String action;
+        String reason = approval.getStatus().getLabel();
+        switch (approval.getStatus()) {
+            case APPROVED:
+                ModelPublishedRespDTO published = publishedModel(pending);
+                Map<String, String> values = masterValues(pending);
+                String invalid = masterValidationError(published, values);
+                if (invalid != null) {
+                    // 已同意的快照不能原地改值。保留实例和通过记录，修正后须重新质检、送审。
+                    reason = MergeAudit.cut("审批通过，但未生效：" + invalid + "；请修正后重新提交审批", 500);
+                    pending.setErrorMessage(reason);
+                    pending.setQualityStatus(MergeCodes.QUALITY_STALE);
+                    pending.setStatus(MergeCodes.PENDING_WAIT_CONFIRM);
+                } else {
+                    reason = "审批通过，已创建主数据维护申请：" + createMasterRequest(pending, published, values);
+                    pending.setStatus(MergeCodes.PENDING_WAIT_EFFECT);
+                }
+                action = MergeCodes.LOG_APPROVED;
+                break;
+            case REJECTED:
+                pending.setStatus(MergeCodes.PENDING_REJECTED);
+                action = MergeCodes.LOG_REJECTED;
+                break;
+            case CANCELLED:
+                pending.setStatus(MergeCodes.PENDING_CANCELLED);
+                action = MergeCodes.LOG_CANCEL;
+                break;
+            default:
+                throw new ServiceException("合并审批流程尚未结束");
+        }
+        saveApprovalAction(pending, action, 0L, "审批流程", reason);
+    }
+
+    private Map<String, String> masterValues(MergePendingMasterDO pending) {
+        return maintenanceValues(fields(pending.getId()), columns(pending.getModelId()));
+    }
+
+    private String masterValidationError(ModelPublishedRespDTO published, Map<String, String> values) {
+        Map<String, String> errors = masterChangeRequestApi.validateCreateValues(published.getInstanceId(), values);
+        return errors.isEmpty() ? null : "主数据字段校验未通过：" + String.join("；", errors.values());
+    }
+
+    /**
+     * 按本次流程提交日志中的申请人和原因创建主数据申请，并关联申请编号。
+     */
+    private String createMasterRequest(MergePendingMasterDO pending, ModelPublishedRespDTO published,
+                                       Map<String, String> values) {
+        MergePendingMasterLogDO submission = mergePendingMasterLogMapper.selectOne(
+                new LambdaQueryWrapper<MergePendingMasterLogDO>()
+                        .eq(MergePendingMasterLogDO::getPendingId, pending.getId())
+                        .eq(MergePendingMasterLogDO::getFlowInstanceId, pending.getFlowInstanceId())
+                        .eq(MergePendingMasterLogDO::getActionType, MergeCodes.LOG_SUBMIT)
+                        .eq(MergePendingMasterLogDO::getValidFlag, MergeCodes.YES));
+        if (submission == null || pending.getRequestId() != null) {
+            throw new ServiceException("合并审批提交记录或维护申请关联异常");
+        }
         MasterChangeRequestSubmitReqDTO request = new MasterChangeRequestSubmitReqDTO();
         request.setInstanceId(published.getInstanceId());
         request.setMode("CREATE");
-        request.setApplicantId(operatorId);
-        request.setApplyReason(reqVO.getReason() == null || reqVO.getReason().trim().isEmpty()
-                ? "多源融合结果提交" : reqVO.getReason().trim());
-        Map<String, String> values = new LinkedHashMap<>();
-        for (MergePendingMasterFieldDO field : fields(pending.getId())) {
-            ModelColumnDO column = columns(pending.getModelId()).get(field.getModelColumnId());
-            if (!MergeManageFieldUtils.autoGenerated(column)) {
-                values.put(field.getFieldPath(), MergeAudit.text(field.getFinalValue()));
-            }
-        }
+        request.setApplicantId(submission.getOperatorId());
+        request.setApplyReason(submission.getReason());
         request.setValues(values);
         MasterChangeRequestSubmitRespDTO submitted = masterChangeRequestApi.submit(request);
         if (submitted == null || submitted.getRequestId() == null
@@ -421,54 +548,60 @@ public class MergeManageServiceImpl implements IMergeManageService {
         } catch (NumberFormatException ex) {
             throw new ServiceException("主数据申请编号无效");
         }
-        String before = pending.getResultData();
         pending.setRequestId(requestId);
-        pending.setStatus(MergeCodes.PENDING_WAIT_EFFECT);
-        pending.setErrorMessage(null);
-        MergeAudit.touch(pending, operatorId, operatorName);
-        mergePendingMasterMapper.updateById(pending);
-        String reason = reqVO.getReason() == null || reqVO.getReason().trim().isEmpty()
-                ? "已提交主数据维护申请：" + submitted.getRequestNo() : reqVO.getReason();
-        writeLog(pending, MergeCodes.LOG_SUBMIT, pending.getResultVersionNo(), pending.getResultVersionNo(),
-                before, pending.getResultData(), operatorId, operatorName, reason);
+        return submitted.getRequestNo();
     }
 
     /**
-     * 撤回审批中或待生效结果，同时记录操作人和业务日志。
+     * 撤回审批中的流程，同时记录操作人和业务日志。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void withdraw(MergePendingActionReqVO reqVO, Long operatorId, String operatorName) {
-        MergePendingMasterDO pending = lockPendingOrThrow(reqVO.getPendingId());
-        if (!Objects.equals(pending.getStatus(), MergeCodes.PENDING_APPROVING)
-                && !Objects.equals(pending.getStatus(), MergeCodes.PENDING_WAIT_EFFECT)) {
-            throw new ServiceException("只有审批中或待生效结果可以撤回", HttpStatus.WARN);
-        }
+        MergePendingMasterDO pending = cancelRunningApproval(reqVO);
         pending.setStatus(MergeCodes.PENDING_WITHDRAWN);
-        MergeAudit.touch(pending, operatorId, operatorName);
-        mergePendingMasterMapper.updateById(pending);
-        writeLog(pending, MergeCodes.LOG_WITHDRAW, pending.getResultVersionNo(),
-                pending.getResultVersionNo(), pending.getResultData(), pending.getResultData(),
-                operatorId, operatorName, reqVO.getReason());
+        saveApprovalAction(pending, MergeCodes.LOG_WITHDRAW, operatorId, operatorName, reqVO.getReason());
     }
 
     /**
-     * 取消审批中或待生效结果，同时记录操作人和业务日志。
+     * 取消审批中的流程，同时记录操作人和业务日志。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void cancel(MergePendingActionReqVO reqVO, Long operatorId, String operatorName) {
-        MergePendingMasterDO pending = lockPendingOrThrow(reqVO.getPendingId());
-        if (!Objects.equals(pending.getStatus(), MergeCodes.PENDING_APPROVING)
-                && !Objects.equals(pending.getStatus(), MergeCodes.PENDING_WAIT_EFFECT)) {
-            throw new ServiceException("只有审批中或待生效结果可以取消", HttpStatus.WARN);
-        }
+        MergePendingMasterDO pending = cancelRunningApproval(reqVO);
         pending.setStatus(MergeCodes.PENDING_CANCELLED);
+        saveApprovalAction(pending, MergeCodes.LOG_CANCEL, operatorId, operatorName, reqVO.getReason());
+    }
+
+    /**
+     * 核对引擎撤销结果，防止审批先结束但回调尚未送达时被本地撤回覆盖。
+     */
+    private MergePendingMasterDO cancelRunningApproval(MergePendingActionReqVO reqVO) {
+        MergePendingMasterDO pending = lockPendingOrThrow(reqVO.getPendingId());
+        if (!MergeCodes.PENDING_APPROVING.equals(pending.getStatus()) || pending.getRequestId() != null) {
+            throw new ServiceException("只有审批中的结果可以撤回或取消", HttpStatus.WARN);
+        }
+        String bizId = pending.getId().toString();
+        approvalApi.cancel(MergeResultApprovalHandler.BIZ_TYPE, bizId, reqVO.getReason());
+        ApprovalRespDTO latest = approvalApi.getLatest(MergeResultApprovalHandler.BIZ_TYPE, bizId);
+        if (latest == null || latest.getStatus() != ApprovalStatusEnum.CANCELLED
+                || !Objects.equals(latest.getProcessInstanceId(), pending.getFlowInstanceId())) {
+            throw new ServiceException("流程未撤销，请刷新后查看审批状态", HttpStatus.WARN);
+        }
+        return pending;
+    }
+
+    /**
+     * 审批状态、流程关联及对应操作日志同时提交。
+     */
+    private void saveApprovalAction(MergePendingMasterDO pending, String action, Long operatorId,
+                                    String operatorName, String reason) {
         MergeAudit.touch(pending, operatorId, operatorName);
         mergePendingMasterMapper.updateById(pending);
-        writeLog(pending, MergeCodes.LOG_CANCEL, pending.getResultVersionNo(),
+        writeLog(pending, action, pending.getResultVersionNo(),
                 pending.getResultVersionNo(), pending.getResultData(), pending.getResultData(),
-                operatorId, operatorName, reqVO.getReason());
+                operatorId, operatorName, reason);
     }
 
     /**
@@ -582,18 +715,20 @@ public class MergeManageServiceImpl implements IMergeManageService {
         return mergePendingMasterFieldMapper.selectList(
                 new LambdaQueryWrapper<MergePendingMasterFieldDO>()
                         .eq(MergePendingMasterFieldDO::getPendingId, pendingId)
-                .eq(MergePendingMasterFieldDO::getValidFlag, MergeCodes.YES)
-                .orderByAsc(MergePendingMasterFieldDO::getId));
+                        .eq(MergePendingMasterFieldDO::getValidFlag, MergeCodes.YES)
+                        .orderByAsc(MergePendingMasterFieldDO::getId));
     }
 
     /**
      * 与结果更新同一事务保存操作、前后版本、内容及操作人。
      */
     private void writeLog(MergePendingMasterDO pending, String action, Integer beforeVersion, Integer afterVersion,
-            String before, String after, Long operatorId, String operatorName, String reason) {
+                          String before, String after, Long operatorId, String operatorName, String reason) {
         MergePendingMasterLogDO log = new MergePendingMasterLogDO();
         log.setPendingId(pending.getId());
         log.setActionType(action);
+        log.setFlowInstanceId(pending.getFlowInstanceId());
+        log.setRequestId(pending.getRequestId());
         log.setBeforeVersionNo(beforeVersion);
         log.setAfterVersionNo(afterVersion);
         log.setBeforeData(before);

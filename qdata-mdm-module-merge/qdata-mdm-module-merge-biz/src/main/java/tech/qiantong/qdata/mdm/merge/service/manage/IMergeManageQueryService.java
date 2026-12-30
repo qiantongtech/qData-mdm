@@ -25,11 +25,7 @@
 package tech.qiantong.qdata.mdm.merge.service.manage;
 
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingApprovalRecordRespVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingDetailRespVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingLogPageReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingPageReqVO;
-import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingRespVO;
+import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.*;
 
 /**
  * 合并管理列表及详情查询服务。
@@ -55,10 +51,20 @@ public interface IMergeManageQueryService {
     MergePendingDetailRespVO detail(Long pendingId);
 
     /**
+     * 读取已鉴权的单次提交快照；办理仅限当前绑定实例。
+     *
+     * @param pendingId 待合并结果编号
+     * @param processInstanceId 本次送审的流程实例 ID，用于定位对应的提交日志
+     * @param readOnly 为 true 时允许查阅历史快照；办理时要求该实例仍是当前在审流程
+     * @return 该次送审的结果版本、数据和提交原因
+     */
+    MergePendingDetailRespVO approvalSnapshot(Long pendingId, String processInstanceId, boolean readOnly);
+
+    /**
      * 分页查询指定待合并结果的审批与流转记录。
      *
      * @param pendingId 待合并结果编号
-     * @param reqVO 分页参数
+     * @param reqVO     分页参数
      * @return 审批与流转记录分页数据
      */
     PageResult<MergePendingApprovalRecordRespVO> approvalRecords(

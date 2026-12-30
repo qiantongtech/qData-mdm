@@ -23,15 +23,21 @@
 -->
 
 <template>
-  <div ref="dialogContainer" >
-    <el-dialog v-if="dialogContainer" :model-value="modelValue" :title="dialogTitle" width="1100px"
+  <div ref="dialogContainer" class="app-container">
+    <el-dialog v-if="dialogContainer" :model-value="modelValue" :title="dialogTitle"
+               :width="useSingleColumn ? '800px' : '1100px'"
+               :class="{ 'master-data-maintenance-dialog': isMasterData }"
                append-to-body :append-to="dialogContainer" destroy-on-close draggable @close="close"
     >
       <div v-loading="loading" class="column-form">
+        <el-alert v-if="savedDraft" :title="`已保存申请 ${savedDraft.requestNo}，可在此处或「我的申请」提交审批`"
+                  type="success" :closable="false" show-icon class="row-full"
+        />
         <el-empty v-if="definitionError" :description="definitionError" class="row-full" />
         <el-form v-else ref="formRef" :model="form" :rules="rules" :validate-on-rule-change="false"
-                 :disabled="saving || validating" label-width="150px" scroll-to-error @submit.prevent
+                 :disabled="saving || validating || !!savedDraft" label-width="150px" scroll-to-error @submit.prevent
                  class="column-form row-full"
+                 :class="{ 'master-data-maintenance-form': isMasterData, 'single-column-form': useSingleColumn }"
         >
           <div class="h2-title row-full">基础信息</div>
           <qt-form-item v-if="modelType === 'CATEGORY'" label="上级分类" prop="parentId" :error="serverErrors.parentId">
@@ -44,29 +50,31 @@
                         :class="{ 'row-full': isLongText(column) }"
                         :error="serverErrors[column.prop] || fieldLoadErrors[column.prop]"
           >
-            <MasterFieldInput v-model="form[column.prop]" :column="column" :disabled="saving || validating"
+            <MasterFieldInput v-model="form[column.prop]" :column="column" :disabled="saving || validating || !!savedDraft"
                               @load-error="fieldLoadErrors[column.prop] = $event"
             />
           </qt-form-item>
+          <qt-form-item v-if="businessColumns.length" label="申请说明" class="row-full">
+            <div class="el-textarea">
+              <el-input v-model="applyReason" type="textarea" :rows="2"
+                        :maxlength="applyReasonLimit"
+              />
+              <span v-if="!saving && !validating && !savedDraft"
+                    class="el-input__count"
+              >{{ applyReason.length }} / {{ applyReasonLimit }}个字符</span>
+            </div>
+          </qt-form-item>
           <div v-if="!businessColumns.length && !loading" class="emptyBg row-full">
-            <img src="@/assets/common/images/empty-state/empty-nodata.png" alt="" />
+            <img src="@/assets/common/images/empty-state/noData.png" alt="" />
             <p>当前模型没有可维护的业务字段</p>
           </div>
-          <template v-if="isCreate">
-            <div class="h2-titles row-full">申请信息</div>
-            <qt-form-item label="申请原因" prop="$applyReason" class="row-full" :error="serverErrors.applyReason">
-              <el-input v-model="form.$applyReason" type="textarea" :rows="3" :maxlength="applyReasonMaxLength"
-                        show-word-limit :placeholder="`请输入本次新增${subject}的原因`"
-              />
-            </qt-form-item>
-          </template>
         </el-form>
 
         <div v-if="submodelsReady && hasSubmodels" class="h2-title row-full">子模型数据</div>
-        <div v-if="definition && modelValue" v-show="submodelsReady && hasSubmodels" class="row-full">
+        <div v-if="definition && modelValue" v-show="hasSubmodels" class="row-full">
           <SubmodelMaintenanceSection ref="submodelSectionRef" :model-value="modelValue"
                                       :instance-id="instanceId" :mode="mode" :record-id="effectiveRecordId"
-                                      :form-config="definition" :disabled="saving || validating"
+                                      :form-config="definition" :disabled="saving || validating || !!savedDraft"
                                       :initial-changes="[]"
                                       @ready="handleSubmodelReady"
                                       @update:changes="updateSubmodelChanges"
@@ -75,9 +83,12 @@
       </div>
       <template #footer>
         <div class="dialog-footer">
-          <el-button @click="close">取 消</el-button>
-          <el-button type="primary" :loading="saving || validating"
-                     :disabled="loading || !businessColumns.length" @click="save"
+          <el-button @click="close">{{ savedDraft ? '关闭' : '取 消' }}</el-button>
+          <el-button v-if="!isCreateRequest && !savedDraft" :loading="savingAction === 'draft'"
+                     :disabled="loading || saving || !businessColumns.length" @click="save('draft')"
+          >保存草稿</el-button>
+          <el-button type="primary" :loading="savingAction === 'approval'"
+                     :disabled="loading || saving || !businessColumns.length" @click="save('approval')"
           >提交审批</el-button>
         </div>
       </template>
@@ -88,142 +99,15 @@
 <script setup>
 import { computed, getCurrentInstance, nextTick, reactive, ref, watch } from 'vue'
 import { getMasterRecordDetail } from '@/api/master/data/data'
-import { checkPermi } from '@/utils/permission'
-import { getMaintenanceFormConfig, getMasterChangeRequestDetail, submitMasterChangeMaintenance, validateMasterChangeMaintenance } from '@/api/master/change/request'
+import {
+  getMaintenanceFormConfig, saveMasterMaintenanceDraft,
+  submitMasterChangeMaintenance, submitMasterMaintenanceDraft, validateMasterChangeMaintenance
+} from '@/api/master/change/request'
 import SubmodelMaintenanceSection from '../../../data/components/SubmodelMaintenanceSection.vue'
 import MasterFieldInput from '../../../data/components/MasterFieldInput.vue'
-
-function getFieldDataType(column) {
-  return String(column.dataType || '').trim().toUpperCase().replace(/\(.*\)$/, '')
-}
-
-function isAutomaticColumn(column) {
-  return String(column.encodingMode || '').toUpperCase() === 'AUTOMATIC'
-}
-
-function getFieldControl(column) {
-  const category = String(column.columnCategory || column.category || '').toUpperCase()
-  if (category === 'SYSTEM' || column.businessField === false) return 'readonly'
-  if (category === 'CLASS') return 'tree'
-  if (category === 'RELATION') return 'relation'
-  if (isAutomaticColumn(column)) return 'automatic'
-  if (column.dictTypeId != null && column.dictTypeId !== '') return 'dictionary'
-  if (isBooleanColumn(column)) return 'boolean'
-  if (isDateColumn(column)) return 'date'
-  if (isDateTimeColumn(column)) return 'datetime'
-  if (/TEXT|CLOB/.test(getFieldDataType(column))) return 'textarea'
-  if (isIntegerColumn(column)) return 'integer'
-  if (isDecimalColumn(column)) return 'decimal'
-  return 'text'
-}
-
-function isLongText(column) { return getFieldControl(column) === 'textarea' }
-
-function isBooleanColumn(column) { return /^(BOOL|BOOLEAN)$/.test(getFieldDataType(column)) }
-
-function isDateColumn(column) { return getFieldDataType(column) === 'DATE' }
-
-function isDateTimeColumn(column) { return /^(DATETIME|TIMESTAMP)$/.test(getFieldDataType(column)) }
-
-function isIntegerColumn(column) { return /^(BIGINT|INTEGER|SMALLINT|INT|TINYINT)$/.test(getFieldDataType(column)) }
-
-function isDecimalColumn(column) { return /^(DECIMAL|NUMBER|NUMERIC|FLOAT|DOUBLE|REAL)$/.test(getFieldDataType(column)) }
-
-function normalizeFieldFormValue(column, value) {
-  const text = String(value ?? '')
-  if (['dictionary', 'relation', 'tree'].includes(getFieldControl(column))) return text
-  if (isBooleanColumn(column)) {
-    if (value === true || text === '1' || text.toLowerCase() === 'true') return 'true'
-    if (value === false || text === '0' || text.toLowerCase() === 'false') return 'false'
-  }
-  if (isDateColumn(column) && /^\d{4}-\d{2}-\d{2}(?:$|[T ])/.test(text)) return text.slice(0, 10)
-  if (isDateTimeColumn(column) && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text)) {
-    const dateTime = text.replace('T', ' ').slice(0, 19)
-    return dateTime.length === 16 ? `${dateTime}:00` : dateTime
-  }
-  return text
-}
-
-// 校验日期及时间范围，包含闰年和每月天数。
-function isValidFieldDate(text, withTime) {
-  const match = text.match(withTime
-    ? /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/
-    : /^(\d{4})-(\d{2})-(\d{2})$/)
-  if (!match) return false
-  const [, year, month, day, hour = 0, minute = 0, second = 0] = match.map(Number)
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-  return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1] &&
-    hour <= 23 && minute <= 59 && second <= 59
-}
-
-function getFieldError(column, value) {
-  const raw = String(value ?? '')
-  const text = raw.trim()
-  const control = getFieldControl(column)
-  const dataType = getFieldDataType(column)
-  if (['readonly', 'automatic'].includes(control)) return ''
-  if (!text && (column.required || column.nameField)) return `${column.label}不能为空`
-  if (control === 'dictionary' && text && Array.isArray(column.referenceOptions) &&
-      !column.referenceOptions.some(option => String(option.value) === raw)) {
-    return `${column.label}请选择有效的参考数据`
-  }
-  if (/^(STRING|VARCHAR2?|N?CHAR|N?VARCHAR2?|TEXT|CLOB)$/.test(dataType) &&
-      Number(column.dataLength) > 0 && Array.from(raw).length > Number(column.dataLength)) {
-    return `${column.label}不能超过 ${column.dataLength} 字`
-  }
-  if (!text) return ''
-  if (isBooleanColumn(column) && !(control === 'boolean' ? /^(true|false)$/ : /^(true|false|0|1)$/).test(text)) {
-    return `${column.label}请选择是或否`
-  }
-  if (isIntegerColumn(column) && !/^-?\d+$/.test(text)) return `${column.label}须为整数`
-  if (isIntegerColumn(column) && (BigInt(text) < BigInt('-9223372036854775808') || BigInt(text) > BigInt('9223372036854775807'))) {
-    return `${column.label}超出整数范围`
-  }
-  if (isDecimalColumn(column) && !/^-?\d+(\.\d+)?$/.test(text)) return `${column.label}须为数字`
-  if (/^(DECIMAL|NUMBER|NUMERIC)$/.test(dataType)) {
-    const [integer, fraction = ''] = text.replace(/^-/, '').split('.')
-    const integerDigits = integer.replace(/^0+/, '').length
-    const precision = Number(column.dataLength)
-    const hasScale = column.dataScale != null && column.dataScale !== ''
-    const scale = column.dataScale == null || column.dataScale === '' ? 0 : Number(column.dataScale)
-    if (((hasScale || precision > 0) && fraction.length > scale) ||
-        (precision > 0 && (integerDigits + fraction.length > precision ||
-          integerDigits > precision - scale))) {
-      return `${column.label}超过模型配置的数字精度`
-    }
-  }
-  if ((isDateColumn(column) || isDateTimeColumn(column)) && !isValidFieldDate(text, isDateTimeColumn(column))) {
-    return `${column.label}的日期格式不正确`
-  }
-  return ''
-}
-
-function getFieldRules(column) {
-  return [{
-    required: !['readonly', 'automatic'].includes(getFieldControl(column)) && Boolean(column.required || column.nameField),
-    validator: (_rule, value, callback) => {
-      const error = getFieldError(column, value)
-      callback(error ? new Error(error) : undefined)
-    },
-    trigger: ['blur', 'change']
-  }]
-}
-
-function serializeFieldValues(columns, values) {
-  return Object.fromEntries(columns.filter(column => getFieldControl(column) !== 'readonly' &&
-    !(isAutomaticColumn(column) && (values[column.prop] == null || values[column.prop] === '')))
-    .map(column => [column.prop, values[column.prop] == null ? '' : String(values[column.prop])]))
-}
-
-// 仅提交修改过的字段，将清空操作转换为 null。
-function serializeFieldChanges(columns, values, original) {
-  const current = serializeFieldValues(columns, values)
-  const before = serializeFieldValues(columns, original)
-  return Object.fromEntries(columns.filter(column => Object.hasOwn(current, column.prop) &&
-    normalizeFieldFormValue(column, current[column.prop]) !== normalizeFieldFormValue(column, before[column.prop]))
-    .map(column => [column.prop, current[column.prop] === '' ? null : current[column.prop]]))
-}
+import {
+  fieldFormValue, fieldRules, isAutomaticColumn, isLongText, serializeFieldValues, serializeFieldChanges
+} from '../../../data/utils/maintenanceField'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -243,11 +127,14 @@ const dialogContainer = ref(null)
 const formRef = ref(null)
 const submodelSectionRef = ref(null)
 const form = reactive({})
+const applyReasonLimit = 256
+const applyReason = ref('')
 const sourceRow = ref({})
 const loading = ref(false)
 const checked = ref(false)
 const validating = ref(false)
-const saving = ref(false)
+const savingAction = ref('')
+const saving = computed(() => Boolean(savingAction.value))
 const serverErrors = ref({})
 const fieldLoadErrors = ref({})
 const effectiveRecordId = ref('')
@@ -256,16 +143,16 @@ const hasSubmodels = ref(true)
 const submodelsReady = ref(false)
 const definition = ref(null)
 const definitionError = ref('')
+const savedDraft = ref(null)
 let submissionSnapshot = null
 let requestSerial = 0
 let validationSerial = 0
 
-const isCreate = computed(() => props.mode === 'create')
-const applyReasonMaxLength = 256
-const subject = computed(() => props.modelType === 'CATEGORY' ? '分类' : '主数据')
+const isCreateRequest = computed(() => props.mode !== 'update')
 const dialogTitle = computed(() => {
+  const subject = props.modelType === 'CATEGORY' ? '分类' : '主数据'
   const action = { update: '修改', copy: '新增', create: '新增' }[props.mode] || ''
-  return `${action}${subject.value}申请`
+  return `${action}${subject}申请`
 })
 const businessColumns = computed(() => {
   const columns = (definition.value?.columns || []).filter(column =>
@@ -283,6 +170,8 @@ const businessColumns = computed(() => {
   }
   return orderedColumns
 })
+const isMasterData = computed(() => props.modelType !== 'CATEGORY')
+const useSingleColumn = computed(() => isMasterData.value && businessColumns.value.length < 10)
 const categoryTreeProps = { value: 'id', label: 'label', children: 'children', disabled: 'disabled' }
 const forbiddenParentIds = computed(() => {
   if (props.mode !== 'update' || !effectiveRecordId.value) return new Set()
@@ -323,13 +212,7 @@ const categoryIds = computed(() => {
   return ids
 })
 const rules = computed(() => ({
-  ...Object.fromEntries(businessColumns.value.map(column => [column.prop, getFieldRules(column)])),
-  ...(isCreate.value ? {
-    $applyReason: [
-      { required: true, whitespace: true, message: '请输入申请原因', trigger: 'blur' },
-      { max: applyReasonMaxLength, message: `申请原因不能超过 ${applyReasonMaxLength} 个字符`, trigger: 'blur' }
-    ]
-  } : {}),
+  ...Object.fromEntries(businessColumns.value.map(column => [column.prop, fieldRules(column)])),
   parentId: [{ validator: (_rule, value, callback) => {
     if (!value) return callback()
     const id = String(value)
@@ -375,10 +258,10 @@ async function checkForm() {
 
 function payload(changes, values) {
   return {
-    mode: props.mode === 'update' ? 'UPDATE' : 'CREATE',
+    mode: isCreateRequest.value ? 'CREATE' : 'UPDATE',
     recordId: props.mode === 'update' ? effectiveRecordId.value : null,
     parentId: props.modelType === 'CATEGORY' ? form.parentId : null,
-    ...(isCreate.value ? { applyReason: form.$applyReason.trim() } : {}),
+    applyReason: applyReason.value,
     values,
     submodelChanges: changes
   }
@@ -396,30 +279,33 @@ function handleSubmodelReady(value) {
   submodelsReady.value = true
 }
 
-async function save() {
+async function save(action) {
   if (!businessColumns.value.length || loading.value || saving.value || validating.value) return
   const serial = requestSerial
-  saving.value = true
+  savingAction.value = action
   try {
-    await checkForm()
-    if (!checked.value || !submissionSnapshot) return
-    const response = await submitMasterChangeMaintenance(props.instanceId, submissionSnapshot)
-    // 正式数据由后台异步写入，执行结束后再触发已有的列表刷新回调。
-    const requestId = response?.data?.requestId
-    for (let attempt = 0; requestId && checkPermi(['master:change:query'])
-        && serial === requestSerial && attempt < 20; attempt++) {
-      let result
-      try { result = await getMasterChangeRequestDetail(requestId) } catch { break }
-      if (['2', '3', '4'].includes(String(result?.data?.executeStatus))) break
-      await new Promise(resolve => setTimeout(resolve, 500))
+    if (!savedDraft.value) {
+      await checkForm()
+      if (serial !== requestSerial || !checked.value || !submissionSnapshot) return
+      if (action === 'draft') {
+        const { data } = await saveMasterMaintenanceDraft(props.instanceId, submissionSnapshot)
+        if (serial === requestSerial) savedDraft.value = data
+        return
+      }
     }
+    if (savedDraft.value) {
+      await submitMasterMaintenanceDraft(savedDraft.value.requestId)
+    } else {
+      await submitMasterChangeMaintenance(props.instanceId, submissionSnapshot)
+    }
+    if (serial !== requestSerial) return
     proxy.$modal.msgSuccess('提交成功')
     emit('saved')
-    if (serial === requestSerial) close()
+    close()
   } catch {
     // 请求拦截器展示服务端错误，保留当前输入供重试。
   } finally {
-    saving.value = false
+    savingAction.value = ''
   }
 }
 
@@ -436,6 +322,8 @@ async function initializeForm() {
   definition.value = null
   definitionError.value = ''
   submissionSnapshot = null
+  savedDraft.value = null
+  applyReason.value = ''
   hasSubmodels.value = true
   submodelsReady.value = false
   checked.value = false
@@ -446,7 +334,6 @@ async function initializeForm() {
   effectiveRecordId.value = props.recordId ? String(props.recordId) : ''
   Object.keys(form).forEach(key => delete form[key])
   form.parentId = props.parentId ? String(props.parentId) : ''
-  form.$applyReason = ''
   try {
     const response = await getMaintenanceFormConfig(props.instanceId, {
       modelId: props.modelId, modelVersionId: props.modelVersionId
@@ -474,7 +361,7 @@ async function initializeForm() {
     businessColumns.value.forEach(column => {
       const copiedValue = props.mode === 'copy' && (column.unique || isAutomaticColumn(column))
         ? '' : sourceRow.value[column.prop]
-      form[column.prop] = normalizeFieldFormValue(column, copiedValue ??
+      form[column.prop] = fieldFormValue(column, copiedValue ??
         (props.mode === 'create' && !isAutomaticColumn(column) ? props.initialValues[column.prop] ?? column.defaultValue ?? '' : ''))
     })
     await nextTick()
@@ -498,3 +385,23 @@ watch(form, () => {
   serverErrors.value = {}
 }, { deep: true })
 </script>
+
+<style scoped>
+:deep(.master-data-maintenance-dialog) {
+  max-width: calc(100vw - 24px);
+}
+
+.master-data-maintenance-form.single-column-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.master-data-maintenance-form > :deep(.row-full) {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .master-data-maintenance-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

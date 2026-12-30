@@ -100,6 +100,8 @@ public final class MergeCodes {
     public static final String LOG_SUBMIT = "3";
     public static final String LOG_WITHDRAW = "4";
     public static final String LOG_CANCEL = "5";
+    public static final String LOG_APPROVED = "A";
+    public static final String LOG_REJECTED = "R";
 
     public static final String GOVERNANCE_PENDING = "PENDING";
     public static final String GOVERNANCE_PROCESSING = "PROCESSING";

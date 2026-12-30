@@ -28,6 +28,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
+import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterFieldRespDTO;
 import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterModelRespDTO;
 import tech.qiantong.qdata.mdm.master.util.MasterPublishedModelUtils;
 
@@ -39,6 +40,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.text.SimpleDateFormat;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -215,5 +217,24 @@ public final class MaintenanceData {
             return ((BigDecimal) first).compareTo((BigDecimal) second) == 0;
         }
         return Objects.equals(first, second);
+    }
+
+    static Map<String, String> compareBusinessSnapshot(MasterModelRespDTO model, Collection<MasterFieldRespDTO> fields,
+            Map<String, String> submitted, Map<String, Object> current, String resubmitMessage) {
+        Map<String, String> values = new LinkedHashMap<>();
+        for (MasterFieldRespDTO field : fields) {
+            String code = field.getCode();
+            if (code == null || "SYSTEM".equalsIgnoreCase(field.getCategory())) continue;
+            String actual = fieldText(value(current, code), field.getDataType());
+            if (!sameValue(submitted.get(code), actual, field.getDataType())) {
+                throw new ServiceException("主数据已发生变化，" + resubmitMessage + "：" + field.getName());
+            }
+            values.put(code, actual);
+        }
+        if ("CATEGORY".equalsIgnoreCase(model.getModelType())
+                && !Objects.equals(submitted.get("CATEGORY_ID"), text(value(current, "CATEGORY_ID")))) {
+            throw new ServiceException("分类父级已变化，" + resubmitMessage);
+        }
+        return values;
     }
 }

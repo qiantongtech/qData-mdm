@@ -31,6 +31,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
+import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalApi;
 import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterModelRespDTO;
 import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeDO;
 import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestDO;
@@ -45,7 +46,9 @@ import tech.qiantong.qdata.mdm.master.dal.mapper.data.MasterDataVersionMapper;
 import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataQueryRepository;
 import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataWriteOutcomeUnknownException;
 import tech.qiantong.qdata.mdm.master.service.change.IMasterExecuteTaskService;
+import tech.qiantong.qdata.mdm.master.approval.MasterChangeApprovalType;
 import tech.qiantong.qdata.mdm.master.service.data.IMasterDataMetadataService;
+import tech.qiantong.qdata.mdm.master.service.change.maintenance.ChangeMasterStatusStrategy;
 import tech.qiantong.qdata.mdm.master.service.change.maintenance.MaintenanceData;
 import tech.qiantong.qdata.mdm.master.service.change.maintenance.MaintenanceResult;
 import tech.qiantong.qdata.mdm.master.service.change.maintenance.MaintenanceStrategy;
@@ -72,9 +75,11 @@ public class MasterExecuteTaskServiceImpl implements IMasterExecuteTaskService {
     private final MasterDataVersionMapper versionMapper;
     private final IMasterDataMetadataService metadataService;
     private final List<MaintenanceStrategy> maintenanceStrategies;
+    private final ChangeMasterStatusStrategy statusStrategy;
     private final MasterDataQueryRepository dataQueryRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
+    private final ApprovalApi approvalApi;
 
     @Override
     @Transactional
@@ -203,22 +208,38 @@ public class MasterExecuteTaskServiceImpl implements IMasterExecuteTaskService {
                 || model.getColumnMappings() == null || model.getColumnMappings().isEmpty())
             throw new ServiceException("模型物化绑定不完整");
 
+        MasterChangeApprovalType approvalType = MasterChangeApprovalType.forRequest(
+                request.getChangeType(), request.getChangeSource());
+        boolean workflowApproved = approvalType != null && approvalApi.getSystemProcessInstanceId(
+                approvalType.getBizType(), request.getId().toString()) != null;
+        if (workflowApproved && !lifecycle) {
+            // 待审批期间增量水位可能已推进，整批以执行时点更新主子记录。
+            task.setWriteTime(new Date());
+        }
         Map<Long, MaintenanceResult> results = new LinkedHashMap<>();
-        if (batchUpdate || batchImport || items.size() > 1) {
+        if (lifecycle && workflowApproved) {
+            results.putAll(statusStrategy.executeApproved(task, request, items, model));
+        } else if (batchUpdate || batchImport || items.size() > 1) {
             results.putAll(executeBatch(task, request, items, model));
         } else {
             MasterChangeRequestItemDO item = items.get(0);
             results.put(item.getId(), strategy.execute(task, request, item, model));
         }
         // 权威库事务已提交；项目库回写失败时转人工确认，避免没有执行凭据时盲目重放。
+        Date statusWriteTime = lifecycle ? task.getWriteTime() : null;
         try {
             transactionTemplate.executeWithoutResult(status -> {
-                for (MasterChangeRequestItemDO item : items) saveExecutionResult(request, item, model, results.get(item.getId()));
+                for (MasterChangeRequestItemDO item : items) {
+                    saveExecutionResult(request, item, model, results.get(item.getId()), statusWriteTime);
+                }
                 String message = items.size() == 1 ? successMessage(items.get(0).getChangeType())
                         : (batchImport ? "批量导入成功，共" : lifecycle ? "批量状态变更成功，共" : "批量修改成功，共")
                                 + items.size() + "条";
-                request.setExecuteStatus("2"); request.setSuccessItemCount(items.size()); request.setFailItemCount(0);
-                request.setFinishTime(new Date()); request.setExecuteMessage(message);
+                request.setExecuteStatus("2");
+                request.setSuccessItemCount(items.size());
+                request.setFailItemCount(0);
+                request.setFinishTime(new Date());
+                request.setExecuteMessage(message);
                 if (changeRequestMapper.updateById(request) != 1) throw new ServiceException("回写申请结果失败");
                 if (executeTaskMapper.markSuccess(task.getId(), workerId, items.size(), new Date()) != 1) {
                     throw new ServiceException("回写执行任务成功状态失败");
@@ -274,7 +295,8 @@ public class MasterExecuteTaskServiceImpl implements IMasterExecuteTaskService {
     }
 
     private void saveExecutionResult(MasterChangeRequestDO request, MasterChangeRequestItemDO item,
-            MasterModelRespDTO model, MaintenanceResult result) {
+            MasterModelRespDTO model, MaintenanceResult result, Date writeTime) {
+        Date effectiveTime = writeTime == null ? new Date() : writeTime;
         Long recordId = result.getRecordId();
         String changeType = item.getChangeType();
         String successMessage = successMessage(changeType);
@@ -303,7 +325,7 @@ public class MasterExecuteTaskServiceImpl implements IMasterExecuteTaskService {
         change.setChangeReason(request.getApplyReason());
         change.setOperatorId(request.getApplicantId());
         change.setOperatorName(request.getApplicantName());
-        change.setChangeTime(new Date());
+        change.setChangeTime(effectiveTime);
         change.setProcessResult("1");
         change.setValidFlag(true);
         change.setDelFlag(false);
@@ -325,7 +347,7 @@ public class MasterExecuteTaskServiceImpl implements IMasterExecuteTaskService {
         version.setSnapshotData(MaintenanceData.json(result.getAfter()));
         version.setGenerateType(changeType);
         version.setChangeId(change.getId());
-        version.setGenerateTime(new Date());
+        version.setGenerateTime(effectiveTime);
         version.setCurrentFlag("1");
         version.setValidFlag(true);
         version.setDelFlag(false);
@@ -341,7 +363,7 @@ public class MasterExecuteTaskServiceImpl implements IMasterExecuteTaskService {
         item.setResultVersionId(version.getId());
         item.setTargetVersionNo(versionNo);
         item.setExecuteMessage(successMessage);
-        item.setExecuteTime(new Date());
+        item.setExecuteTime(effectiveTime);
         if (changeRequestItemMapper.updateById(item) != 1) throw new ServiceException("回写申请明细失败");
 
     }
@@ -370,13 +392,16 @@ public class MasterExecuteTaskServiceImpl implements IMasterExecuteTaskService {
     private void updateFailedRequest(MasterChangeRequestDO request, List<MasterChangeRequestItemDO> items,
             String requestStatus, String itemStatus, String message, boolean failed) {
         if (request != null) {
-            request.setExecuteStatus(requestStatus); request.setSuccessItemCount(0);
+            request.setExecuteStatus(requestStatus);
+            request.setSuccessItemCount(0);
             request.setFailItemCount(failed ? items.size() : 0);
-            request.setFinishTime(failed ? new Date() : null); request.setExecuteMessage(message);
+            request.setFinishTime(failed ? new Date() : null);
+            request.setExecuteMessage(message);
             if (changeRequestMapper.updateById(request) != 1) throw new ServiceException("回写申请异常结果失败");
         }
         for (MasterChangeRequestItemDO item : items) {
-            item.setExecuteStatus(itemStatus); item.setExecuteMessage(message);
+            item.setExecuteStatus(itemStatus);
+            item.setExecuteMessage(message);
             item.setExecuteTime(failed ? new Date() : null);
             if (changeRequestItemMapper.updateById(item) != 1) throw new ServiceException("回写申请明细异常结果失败");
         }

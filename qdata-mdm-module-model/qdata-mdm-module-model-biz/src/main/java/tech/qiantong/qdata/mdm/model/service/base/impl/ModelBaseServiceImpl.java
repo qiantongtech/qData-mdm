@@ -24,9 +24,8 @@
 
 package tech.qiantong.qdata.mdm.model.service.base.impl;
 
-import tech.qiantong.qdata.mdm.model.util.ModelPublishUtils;
-import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelBasePublishRespVO;
 import cn.hutool.core.date.DateUtil;
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -34,8 +33,8 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tech.qiantong.qdata.mdm.common.constant.HttpStatus;
@@ -44,11 +43,10 @@ import tech.qiantong.qdata.mdm.common.core.page.PageResult;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
 import tech.qiantong.qdata.mdm.common.utils.StringUtils;
 import tech.qiantong.qdata.mdm.common.utils.object.BeanUtils;
+import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalStatusEnum;
+import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalRespDTO;
 import tech.qiantong.qdata.mdm.model.controller.admin.base.vo.*;
-import tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelBaseDO;
-import tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelColumnDO;
-import tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelInstanceDO;
-import tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelVersionDO;
+import tech.qiantong.qdata.mdm.model.dal.dataobject.base.*;
 import tech.qiantong.qdata.mdm.model.dal.dataobject.layer.ModelLayerDO;
 import tech.qiantong.qdata.mdm.model.dal.dataobject.project.ModelProjectDO;
 import tech.qiantong.qdata.mdm.model.dal.mapper.base.ModelBaseMapper;
@@ -64,19 +62,21 @@ import tech.qiantong.qdata.mdm.model.service.base.IModelBaseService;
 import tech.qiantong.qdata.mdm.model.service.base.IModelColumnService;
 import tech.qiantong.qdata.mdm.model.service.base.IModelPublishService;
 import tech.qiantong.qdata.mdm.model.service.base.IModelVersionService;
+import tech.qiantong.qdata.mdm.model.approval.ModelApprovalService;
+import tech.qiantong.qdata.mdm.model.approval.ModelApprovalType;
 import tech.qiantong.qdata.mdm.model.service.layer.IModelLayerService;
 import tech.qiantong.qdata.mdm.model.service.project.IModelProjectService;
+import tech.qiantong.qdata.mdm.model.util.ModelCodeGuard;
+import tech.qiantong.qdata.mdm.model.util.ModelPublishUtils;
 import tech.qiantong.qdata.mdm.model.util.ModelVersionChangeDataUtils;
 import tech.qiantong.qdata.mdm.model.util.VersionNoUtils;
-
-import tech.qiantong.qdata.mdm.model.util.ModelCodeGuard;
 
 import javax.annotation.Resource;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.*;
-import java.util.stream.Collectors;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 主数据模型基本信息Service业务层处理
@@ -89,42 +89,40 @@ import java.util.function.Function;
 @Transactional(rollbackFor = Exception.class)
 public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBaseDO> implements IModelBaseService {
     private static final int LIST_BATCH_SIZE = 500;
-
+    // 只比较这些字段业务属性。ID、操作人、操作时间等不算用户修改了字段定义。
+    private static final List<String> FIELD_CHANGE_PROPERTIES = Arrays.asList(
+            "name", "code", "columnCategory", "dataType", "dataLength", "dataScale", "primaryKeyFlag",
+            "requiredFlag", "uniqueFlag", "nameFlag", "defaultValue", "dictTypeId", "encodingVersionId",
+            "encodingMode", "encodingRuleConfig", "description", "relatedModelId", "relatedCode",
+            "displayCode", "nodeRule", "displayMode");
     @Resource
     private ModelBaseMapper modelBaseMapper;
-
+    @Resource
+    private ModelApprovalService approvals;
     /**
      * 批量操作经由当前服务的Spring代理调用单条方法，保留每个模型独立的事务。
      */
     @Resource
     @Lazy
     private IModelBaseService modelBaseService;
-
-
     @Resource
     private IModelVersionService iModelVersionService;
-
     @Resource
     private IModelLayerService iModelLayerService;
-
     @Resource
     private IModelColumnService iModelColumnService;
-
     /**
      * 恢复已逻辑删除的原字段记录，避免同名字段生成新的ID。
      */
     @Resource
     private ModelColumnMapper modelColumnMapper;
-
     @Resource
     private IModelProjectService iModelProjectService;
-
     /**
      * 统一发起模型发布，并读取上次成功发布的配置和结构。
      */
     @Resource
     private IModelPublishService modelPublishService;
-
     /**
      * 读取上次成功发布记录，首次发布也有记录，不依赖版本是否存在上一版本。
      */
@@ -192,8 +190,23 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
         return true;
     }
 
+    /**
+     * 新建入口仅接受主模型。子模型依附于主模型的保存请求，不能独立创建版本。
+     */
     @Override
     public Long createModelBase(ModelBaseSaveReqVO createReqVO) {
+        if (!isRootModel(createReqVO.getParentId())) {
+            throw new ServiceException("请通过主模型维护子模型", HttpStatus.WARN);
+        }
+        return createModelTree(createReqVO);
+    }
+
+    /**
+     * 递归保存模型、字段和子模型。只为根模型创建初始草稿版本，并回写当前版本 ID。
+     *
+     * @return 当前层新增的模型 ID
+     */
+    private Long createModelTree(ModelBaseSaveReqVO createReqVO) {
         ModelCodeGuard.BASE.lockTransaction();
         validateUniqueCode(createReqVO.getCode(), null, createReqVO.getParentId());
         if (isRootModel(createReqVO.getParentId())) {
@@ -201,6 +214,7 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
             createReqVO.setParentId(null);
         }
         validateClassificationOptions(createReqVO);
+        normalizeEncodingOptions(createReqVO);
         // 先创建模型主体；主模型需要版本，子模型通过 parentId 判断后不创建版本。
         ModelBaseDO dictType = BeanUtils.toBean(createReqVO, ModelBaseDO.class);
         dictType.setDelFlag(Boolean.FALSE);
@@ -227,14 +241,40 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
         return dictType.getId();
     }
 
+    /**
+     * 与审批通过回调按相同顺序获取编码锁和业务锁，防止在审批期间覆盖模型定义。
+     */
     @Override
     public int updateModelBase(ModelBaseSaveReqVO updateReqVO) {
         ModelCodeGuard.BASE.lockTransaction();
+        approvals.lockForChange(updateReqVO.getId());
+        return saveChanges(updateReqVO, false);
+    }
+
+    /**
+     * 提交与通过回调共用结构和版本校验。草稿、修订版直接保存，已发布版本先送审。
+     *
+     * @param updateReqVO 页面提交或从审批申请还原的完整模型修改请求
+     * @param approved 仅在修改审批通过、按原请求创建修订版时为 true
+     * @return 主模型的更新行数；仅送审或无需写入时返回 1，不代表模型已发布
+     */
+    private int saveChanges(ModelBaseSaveReqVO updateReqVO, boolean approved) {
         // 查询旧模型，用于生成字段级版本变更记录。
-        ModelBaseDO oldModel = getModelBaseById(updateReqVO.getId());
+        ModelBaseDO oldModel = modelBaseMapper.selectModelBaseFlatById(updateReqVO.getId());
         if (oldModel == null) throw new ServiceException("模型不存在", HttpStatus.WARN);
+        ModelVersionDO oldVersion = currentVersion(oldModel);
+        // 版本发布前后 ID 可能不变，因此还要核对用户打开编辑页时的状态。
+        if (!isRootModel(updateReqVO.getParentId()) || !Arrays.asList(0L, 1L, 2L).contains(oldVersion.getStatus())
+                || (approved && !Objects.equals(oldVersion.getStatus(), 1L))
+                || (updateReqVO.getExpectedVersionStatus() != null
+                && !updateReqVO.getExpectedVersionStatus().equals(oldVersion.getStatus()))
+                || (updateReqVO.getVersionId() != null && !updateReqVO.getVersionId().equals(oldVersion.getId()))) {
+            throw new ServiceException("当前模型版本或状态已变化，请刷新后重试", HttpStatus.WARN);
+        }
+        updateReqVO.setParentId(oldModel.getParentId());
         validateUniqueCode(updateReqVO.getCode(), updateReqVO.getId(), oldModel.getParentId());
         validateClassificationOptions(updateReqVO);
+        normalizeEncodingOptions(updateReqVO);
         if (isRootModel(oldModel.getParentId())) validateRootModel(updateReqVO);
         // 转换为完整 DO，参与所有模型业务字段的比对。
         ModelBaseDO updateModel = BeanUtils.toBean(updateReqVO, ModelBaseDO.class);
@@ -251,25 +291,27 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
         // 明细表不属于 MODEL_BASE 主体字段，单独比较并校验修订中新字段的类型变更。
         boolean detailChanged = collectDetailChanges(oldModel.getId(), updateReqVO,
                 beforeChanges, afterChanges, publishedContext != null);
-        ModelVersionDO oldVersion = oldModel.getVersionId() == null ? null : iModelVersionService.getModelVersionById(oldModel.getVersionId());
-        // 草稿或修订中没有任何变化，直接结束，避免追加一条空操作记录。
-        // 已发布版本不在这里结束，仍会进入下面的新建修订版本流程。
-        if (beforeChanges.isEmpty() && !detailChanged && oldVersion != null && !Objects.equals(oldVersion.getStatus(), 1L))
+        boolean published = Objects.equals(oldVersion.getStatus(), 1L);
+        if (beforeChanges.isEmpty() && !detailChanged) {
+            if (published) throw new ServiceException("模型内容未变化，无需提交修改审批", HttpStatus.WARN);
             return 1;
+        }
+        if (published && !approved) {
+            oldModel.setVersion(oldVersion);
+            approvals.submitUpdate(oldModel, updateReqVO, beforeChanges, afterChanges);
+            return 1;
+        }
 
-        // 只有已发布版本需要新增修订版本；草稿和修订中均直接更新当前版本。
-        if (oldVersion == null || !Objects.equals(oldVersion.getStatus(), 1L)) {
-            if (oldVersion != null) {
-                oldVersion.setDescription(updateModel.getDescription());
-                // 在原记录上追加这次操作，不把前几次的修改过程覆盖掉。
-                oldVersion.setChangeData(ModelVersionChangeDataUtils.append(oldVersion.getChangeData(),
-                        beforeChanges, afterChanges, updateReqVO.getUpdatorId(),
-                        updateReqVO.getUpdateBy(), updateReqVO.getUpdateTime()));
-                oldVersion.setUpdatorId(updateReqVO.getUpdatorId());
-                oldVersion.setUpdateBy(updateReqVO.getUpdateBy());
-                oldVersion.setUpdateTime(updateReqVO.getUpdateTime());
-                iModelVersionService.updateById(oldVersion);
-            }
+        // 草稿和修订中直接更新当前版本，不发起修改审批。
+        if (!published) {
+            oldVersion.setDescription(updateModel.getDescription());
+            oldVersion.setChangeData(ModelVersionChangeDataUtils.append(oldVersion.getChangeData(),
+                    beforeChanges, afterChanges, updateReqVO.getUpdatorId(),
+                    updateReqVO.getUpdateBy(), updateReqVO.getUpdateTime()));
+            oldVersion.setUpdatorId(updateReqVO.getUpdatorId());
+            oldVersion.setUpdateBy(updateReqVO.getUpdateBy());
+            oldVersion.setUpdateTime(updateReqVO.getUpdateTime());
+            iModelVersionService.updateById(oldVersion);
 
             // 保留当前版本关联、版本号和状态，防止请求参数误覆盖版本关联。
             updateModel.setVersionId(oldModel.getVersionId());
@@ -295,7 +337,7 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
         newVersion.setCreatorId(updateReqVO.getUpdatorId());
         newVersion.setCreateBy(updateReqVO.getUpdateBy());
         newVersion.setCreateTime(updateReqVO.getUpdateTime());
-        iModelVersionService.save(newVersion);
+        if (!iModelVersionService.save(newVersion)) throw new ServiceException("创建修订版失败");
         updateModel.setVersionId(newVersion.getId());
         int result = updateModelInfo(updateModel, oldModel.getParentId());
         saveRevisionChildren(updateReqVO, oldModel.getId());
@@ -307,8 +349,8 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
      */
     private int updateModelInfo(ModelBaseDO model, Long parentId) {
         return ModelCodeGuard.BASE.write(() -> modelBaseMapper.update(model, new LambdaUpdateWrapper<ModelBaseDO>()
-                .eq(ModelBaseDO::getId, model.getId())
-                .set(model.getResponsibleUserId() == null, ModelBaseDO::getResponsibleUserId, null)),
+                        .eq(ModelBaseDO::getId, model.getId())
+                        .set(model.getResponsibleUserId() == null, ModelBaseDO::getResponsibleUserId, null)),
                 () -> duplicateModelCode(model.getCode(), parentId));
     }
 
@@ -335,31 +377,36 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
     }
 
     /**
-     * 现有发布接口只接收目标数据源ID；发布全过程不套平台长事务，过程记录由独立短事务保存。
+     * 仅登记审批。物化在通过回调中使用原发布服务独立执行。
      */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
     public ModelBasePublishRespVO publishModelBase(Long modelId, ModelBasePublishReqVO publishReqVO,
                                                    Long userId, String updateBy) {
-        // 调用统一发布流程，拿到整体成功结果后再转换返回值；校验或执行失败会向上抛出异常。
-        ModelPublishContext context = modelPublishService.publish(modelId, publishReqVO.getDatasourceId(), userId, updateBy);
-        // 返回本次实例、版本和执行结果，页面可以据此定位发布记录。
-        return ModelPublishUtils.toResponse(context, null);
+        ModelBaseDO model = lockForSubmission(modelId, modelBaseMapper::selectModelBaseFlatById, 0L, 2L);
+        String instanceId = approvals.submitPublish(model, publishReqVO.getDatasourceId(), userId, updateBy);
+        ModelBasePublishRespVO response = new ModelBasePublishRespVO();
+        response.setModelId(modelId);
+        response.setModelVersionId(model.getVersionId());
+        response.setProcessInstanceId(instanceId);
+        response.setStatus("APPROVING");
+        return response;
     }
 
+    /**
+     * 逐个模型提交发布审批。单项成功只代表已送审，物化结果由审批回调登记。
+     */
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ModelBaseBatchRespVO batchPublishModelBase(ModelBaseBatchPublishReqVO request, Long userId, String userName) {
         if (request == null || request.getDatasourceId() == null)
             throw new ServiceException("请选择数据连接", HttpStatus.WARN);
-        return executeBatchModels(batchModelIds(request.getIds()), Arrays.asList(0L, 2L), "仅草稿或修订中的模型可以发布", id -> {
-            ModelBasePublishRespVO result = modelBaseService.publishModelBase(id, request, userId, userName);
-            if (result == null || !"SUCCEEDED".equals(result.getStatus()))
-                throw new ServiceException("模型尚未发布成功，请查看发布记录");
-            return result;
-        });
+        return executeBatchModels(batchModelIds(request.getIds()), Arrays.asList(0L, 2L), "仅草稿或修订中的模型可以发布",
+                id -> modelBaseService.publishModelBase(id, request, userId, userName));
     }
 
+    /**
+     * 逐个提交已发布模型的停用审批，某一模型送审失败不回滚其他申请。
+     */
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ModelBaseBatchRespVO batchDisableModelBase(ModelBaseBatchReqVO request, Long userId, String userName) {
@@ -380,6 +427,9 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
         });
     }
 
+    /**
+     * 校验批量操作的模型 ID，按首次出现顺序去重，避免同一模型被重复提交。
+     */
     private Collection<Long> batchModelIds(List<Long> ids) {
         if (ids == null || ids.isEmpty() || ids.contains(null))
             throw new ServiceException("请选择模型", HttpStatus.WARN);
@@ -387,7 +437,7 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
     }
 
     /**
-     * 不包整批平台事务，避免一次物化长时间占用平台事务；单项失败后继续处理其余模型。
+     * 批量操作不共用一个事务。按输入顺序记录每个模型的处理结果，单项失败后继续处理其余模型。
      */
     private ModelBaseBatchRespVO executeBatchModels(Collection<Long> ids, List<Long> statuses, String stateMessage,
                                                     Function<Long, ModelBasePublishRespVO> operation) {
@@ -418,23 +468,151 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
         return response;
     }
 
+    /**
+     * 校验并锁定已发布版本，提交停用审批。返回 1 表示申请已登记，并非版本已封存。
+     */
     @Override
     public int disableModelBase(Long modelId, Long userId, String updateBy) {
-        // 将模型当前版本设置为封存状态，模型主体仍保留用于历史查询。
-        ModelBaseDO model = modelBaseMapper.selectById(modelId);
-        if (model == null || model.getVersionId() == null)
-            throw new ServiceException("模型或当前版本不存在", HttpStatus.WARN);
-        ModelVersionDO version = iModelVersionService.getModelVersionById(model.getVersionId());
-        if (version == null) throw new ServiceException("当前版本不存在");
-        version.setStatus(3L);
-        version.setUpdatorId(userId);
-        version.setUpdateBy(updateBy);
-        version.setUpdateTime(DateUtil.date());
-        return iModelVersionService.updateById(version) ? 1 : 0;
+        ModelBaseDO model = lockForSubmission(modelId, modelBaseMapper::selectById, 1L);
+        approvals.submitDisable(model, userId, updateBy);
+        return 1;
     }
 
+    /**
+     * 按主模型的版本指针读取真实版本，防止将列表中的审批展示状态用于业务判断。
+     *
+     * @throws ServiceException 版本缺失或不属于当前模型时拒绝操作
+     */
+    private ModelVersionDO currentVersion(ModelBaseDO model) {
+        ModelVersionDO version = model == null || model.getVersionId() == null ? null
+                : iModelVersionService.getModelVersionById(model.getVersionId());
+        if (version == null || !Objects.equals(model.getId(), version.getModelId())) {
+            throw new ServiceException("当前模型版本不存在或归属不正确", HttpStatus.WARN);
+        }
+        return version;
+    }
+
+    /**
+     * 锁定主模型并排除其他在途申请，再读取和校验当前版本，避免沿用页面打开时的旧状态。
+     *
+     * @param id 本次操作的主模型 ID
+     * @param loader 发布快照需要主子模型及字段，停用和删除只读取主模型
+     * @param allowed 本次操作允许的实际版本状态
+     * @return 已关联真实版本的模型，供提交快照或删除校验使用
+     */
+    private ModelBaseDO lockForSubmission(Long id, Function<Long, ModelBaseDO> loader, Long... allowed) {
+        approvals.lockForChange(id);
+        ModelBaseDO model = loader.apply(id);
+        ModelVersionDO version = currentVersion(model);
+        if (!Arrays.asList(allowed).contains(version.getStatus())) {
+            throw new ServiceException("当前模型状态不允许此操作，请刷新后重试", HttpStatus.WARN);
+        }
+        model.setVersion(version);
+        return model;
+    }
+
+    /**
+     * 按流程实例串行处理审批结果。只有通过且版本仍匹配时才执行修改、发布或停用。
+     * 若发布已独立提交，则核对成功实例后补记结果，不重复物化。
+     */
+    @Override
+    public void finishApproval(ApprovalRespDTO approval) {
+        boolean update = ModelApprovalType.UPDATE.getBizType().equals(approval.getBizType());
+        // 修改通过后还要校验模型编码，和直接保存一样先拿编码锁，再锁业务记录。
+        if (update && approval.getStatus() == ApprovalStatusEnum.APPROVED) {
+            ModelCodeGuard.BASE.lockTransaction();
+        }
+        ModelApprovalDO row = approvals.lockRunning(approval);
+        if (row == null) return;
+        if (approval.getStatus() != ApprovalStatusEnum.APPROVED) {
+            // 驳回或撤销只结束本次申请，原版本、字段和成功发布指针均未改动。
+            approvals.finish(row, approval.getStatus().name());
+            return;
+        }
+        ModelBaseDO model = modelBaseMapper.selectById(row.getModelId());
+        ModelVersionDO version = currentVersion(model);
+        // 流程通过不等于业务已生效。当前版本已切换时，不能把旧申请应用到新版本。
+        if (!Objects.equals(row.getVersionId(), version.getId())) {
+            approvals.finish(row, "FAILED");
+            return;
+        }
+        boolean publish = ModelApprovalType.PUBLISH.getBizType().equals(row.getBizType());
+        if (publish && Objects.equals(version.getStatus(), 1L)) {
+            // 独立的物化事务可能已成功，但进程在登记审批结果前退出。
+            ModelInstanceDO instance = model.getPublishedInstanceId() == null ? null
+                    : modelInstanceMapper.selectById(model.getPublishedInstanceId());
+            boolean committed = instance != null && row.getModelId().equals(instance.getModelId())
+                    && row.getVersionId().equals(instance.getModelVersionId())
+                    && row.getDatasourceId().equals(instance.getDatasourceId())
+                    && ModelPublishStatus.SUCCEEDED.name().equals(instance.getStatus());
+            approvals.finish(row, committed ? "APPROVED" : "FAILED");
+            return;
+        }
+        // 先排除上面已成功物化的重试，再拦截同一版本在送审后发生的其他状态变化。
+        if (!Objects.equals(row.getVersionStatus(), version.getStatus())) {
+            approvals.finish(row, "FAILED");
+            return;
+        }
+        if (publish) {
+            approvals.finish(row, publishApprovedModel(row) ? "APPROVED" : "FAILED");
+            return;
+        } else if (update) {
+            ModelBaseSaveReqVO request = JSON.parseObject(row.getRequestData(), ModelBaseSaveReqVO.class);
+            if (request == null) {
+                approvals.finish(row, "FAILED");
+                return;
+            }
+            // 回调不依赖登录态，模型、版本和操作人以送审时登记的申请信息为准。
+            request.setId(row.getModelId());
+            request.setVersionId(row.getVersionId());
+            request.setUpdatorId(row.getCreatorId());
+            request.setUpdateBy(row.getCreateBy());
+            request.setUpdateTime(DateUtil.date());
+            if (saveChanges(request, true) != 1) throw new ServiceException("审批通过后模型修订失败");
+        } else if (ModelApprovalType.DISABLE.getBizType().equals(row.getBizType())) {
+            version.setStatus(3L);
+            version.setUpdatorId(row.getCreatorId());
+            version.setUpdateBy(row.getCreateBy());
+            version.setUpdateTime(DateUtil.date());
+            if (!iModelVersionService.updateById(version)) throw new ServiceException("审批通过后模型停用失败");
+        } else {
+            throw new ServiceException("未知的模型审批类型");
+        }
+        approvals.finish(row, approval.getStatus().name());
+    }
+
+    /**
+     * 回调只锁审批单。物化服务挂起外层事务并独立提交物理结构和正式版本。
+     */
+    private boolean publishApprovedModel(ModelApprovalDO row) {
+        try {
+            ModelPublishContext result = modelPublishService.publish(row.getModelId(), row.getDatasourceId(),
+                    row.getCreatorId(), row.getCreateBy());
+            return result != null && result.getStatus() == ModelPublishStatus.SUCCEEDED;
+        } catch (ServiceException ex) {
+            // 已有发布记录保留失败或待恢复现场，不能因审批通知重试而反复执行 DDL。
+            log.error("模型审批通过后发布失败，modelId={}, processInstanceId={}", row.getModelId(), row.getProcessInstanceId(), ex);
+            return false;
+        }
+    }
+
+    /**
+     * 按主模型 ID 顺序加锁，确认全部为未送审的草稿后再级联删除。
+     */
     @Override
     public int removeModelBase(Collection<Long> idList) {
+        for (Long id : new TreeSet<>(idList)) {
+            lockForSubmission(id, modelBaseMapper::selectById, 0L);
+        }
+        return removeModelTree(idList);
+    }
+
+    /**
+     * 展开本次删除涉及的子模型，先检查范围外的引用，再从子到父删除模型及字段。
+     *
+     * @return 请求中主模型的删除数量，不含级联删除的子模型
+     */
+    private int removeModelTree(Collection<Long> idList) {
         Set<Long> rootIds = idList.stream().filter(Objects::nonNull)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         List<Long> modelIds = new ArrayList<>(rootIds);
@@ -716,7 +894,7 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
                 subModelReqVO.setCreatorId(modelReqVO.getCreatorId());
                 subModelReqVO.setCreateBy(modelReqVO.getCreateBy());
                 subModelReqVO.setCreateTime(modelReqVO.getCreateTime());
-                createModelBase(subModelReqVO);
+                createModelTree(subModelReqVO);
             }
         }
     }
@@ -893,7 +1071,9 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
                             .eq(ModelColumnDO::getModelId, modelId)
                             .set(value.getDataLength() == null, ModelColumnDO::getDataLength, null)
                             .set(value.getDataScale() == null, ModelColumnDO::getDataScale, null)
-                            .set(value.getDictTypeId() == null, ModelColumnDO::getDictTypeId, null));
+                            .set(value.getDictTypeId() == null, ModelColumnDO::getDictTypeId, null)
+                            .set(value.getEncodingVersionId() == null, ModelColumnDO::getEncodingVersionId, null)
+                            .set(value.getEncodingRuleConfig() == null, ModelColumnDO::getEncodingRuleConfig, null));
                 }
             }
         }
@@ -912,7 +1092,7 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
                 // 新子模型走完整创建流程，以便同时初始化版本和字段数据。
                 if (sub.getId() == null) {
                     sub.setParentId(modelId);
-                    createModelBase(sub);
+                    createModelTree(sub);
                     continue;
                 }
                 ModelBaseDO existing = modelBaseMapper.selectById(sub.getId());
@@ -931,10 +1111,9 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
                 saveRevisionChildren(sub, sub.getId());
             }
             // 先保存保留子模型的字段，允许在同一次提交中解除对子模型的引用后再删除它。
-            removeModelBase(removedSubModelIds);
+            removeModelTree(removedSubModelIds);
         }
     }
-
 
     /**
      * 比较模型本身的业务属性，只把真正改动的属性放进 before 和 after。
@@ -981,13 +1160,6 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
                 || "delFlag".equals(fieldName) || "validFlag".equals(fieldName)
                 || "publishedInstanceId".equals(fieldName);
     }
-
-    // 只比较这些字段业务属性。ID、操作人、操作时间等不算用户修改了字段定义。
-    private static final List<String> FIELD_CHANGE_PROPERTIES = Arrays.asList(
-            "name", "code", "columnCategory", "dataType", "dataLength", "dataScale", "primaryKeyFlag",
-            "requiredFlag", "uniqueFlag", "nameFlag", "defaultValue", "dictTypeId", "encodingVersionId",
-            "encodingMode", "encodingRuleConfig", "description", "relatedModelId", "relatedCode",
-            "displayCode", "nodeRule", "displayMode");
 
     /**
      * 一个字段挨个属性比较：只改说明，就只记录说明的旧值和新值。
@@ -1037,6 +1209,22 @@ public class ModelBaseServiceImpl extends ServiceImpl<ModelBaseMapper, ModelBase
         }
         for (ModelBaseSaveReqVO subModel : Optional.ofNullable(request.getSubModels()).orElse(Collections.emptyList())) {
             validateClassificationOptions(subModel);
+        }
+    }
+
+    /**
+     * 非自动编码字段清空编码方案版本与动态参数绑定，避免手工录入残留历史自动编码配置。
+     */
+    private void normalizeEncodingOptions(ModelBaseSaveReqVO request) {
+        if (request == null) return;
+        for (ModelColumnSaveReqVO field : Optional.ofNullable(request.getFields()).orElse(Collections.emptyList())) {
+            if (!"AUTOMATIC".equalsIgnoreCase(field.getEncodingMode())) {
+                field.setEncodingVersionId(null);
+                field.setEncodingRuleConfig(null);
+            }
+        }
+        for (ModelBaseSaveReqVO subModel : Optional.ofNullable(request.getSubModels()).orElse(Collections.emptyList())) {
+            normalizeEncodingOptions(subModel);
         }
     }
 
