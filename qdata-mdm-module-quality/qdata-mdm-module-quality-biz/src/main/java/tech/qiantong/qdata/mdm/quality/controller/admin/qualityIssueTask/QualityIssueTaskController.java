@@ -136,7 +136,7 @@ public class QualityIssueTaskController extends BaseController {
         return CommonResult.toAjax(qualityIssueTaskService.updateQualityIssueTaskStatus(request));
     }
 
-    @Operation(summary = "提交整改任务审批（仅更新状态）")
+    @Operation(summary = "提交整改任务审批")
     @PreAuthorize("@ss.hasPermi('quality:issueTask:edit')")
     @Log(title = "问题整改任务", businessType = BusinessType.UPDATE)
     @PutMapping("/{id}/submitApproval")
@@ -144,7 +144,7 @@ public class QualityIssueTaskController extends BaseController {
         return CommonResult.toAjax(qualityIssueTaskService.updateApprovalStatus(id, true, getUserId(), getNickName()));
     }
 
-    @Operation(summary = "撤回整改任务审批（仅更新状态）")
+    @Operation(summary = "撤回整改任务审批")
     @PreAuthorize("@ss.hasPermi('quality:issueTask:edit')")
     @Log(title = "问题整改任务", businessType = BusinessType.UPDATE)
     @PutMapping("/{id}/withdrawApproval")

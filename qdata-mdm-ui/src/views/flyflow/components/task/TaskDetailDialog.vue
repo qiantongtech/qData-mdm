@@ -49,6 +49,7 @@ async function resolveTask(row) {
           bizId: instance.bizId
         };
       }
+      return {...task, instance, useFlowForm: true};
     }
   } catch (error) {
     if (props.taskTab) throw error;
@@ -57,7 +58,7 @@ async function resolveTask(row) {
   return {...task, useFlowForm: true};
 }
 
-// 工作台内置业务使用独立详情页，普通流程和未指定任务页签的入口沿用弹窗。
+// 工作台内置业务和普通流程使用独立详情页；未指定任务页签的入口仍沿用弹窗。
 async function deal(row) {
   const mode = props.readOnly ? 'view' : 'todo';
   if (!props.taskTab) return dialog.value.open(row, mode, resolveTask);
@@ -71,7 +72,9 @@ async function deal(row) {
   }
   // 解析实例期间若已切换任务或离开列表，丢弃旧结果，避免将用户带回上一条任务。
   if (version !== opening || from !== route.fullPath) return;
-  if (!taskDetailLoader(task.instance)) return dialog.value.open(task, mode);
+  if (!task.processInstanceId || (!task.useFlowForm && !taskDetailLoader(task.instance))) {
+    return dialog.value.open(task, mode);
+  }
   const {processInstanceId, taskId, flowId, ccId} = task;
   const {menuPath, _t} = route.query;
   return openApprovalPage(router, {
@@ -87,5 +90,6 @@ defineExpose({deal});
 
 <template>
   <approval-business-dialog ref="dialog" :show-application-info="showApplicationInfo"
-                            @task-submit-event="emit('taskSubmitEvent')"/>
+                            @task-submit-event="emit('taskSubmitEvent')"
+  />
 </template>

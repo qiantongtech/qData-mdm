@@ -26,6 +26,7 @@ package tech.qiantong.qdata.mdm.merge.dal.mapper.manage;
 
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 import tech.qiantong.qdata.mdm.common.core.page.PageResult;
 import tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo.MergePendingPageReqVO;
 import tech.qiantong.qdata.mdm.merge.dal.dataobject.MergePendingMasterDO;
@@ -67,6 +68,10 @@ public interface MergePendingMasterMapper extends BaseMapperX<MergePendingMaster
     @Select("SELECT * FROM MERGE_PENDING_MASTER WHERE ID = #{pendingId} "
             + "AND VALID_FLAG = '1' AND DEL_FLAG = '0' FOR UPDATE")
     MergePendingMasterDO selectByIdForUpdate(@Param("pendingId") Long pendingId);
+
+    /** 新流程发起成功后清空上次失败的申请关联和错误信息；调用方已锁定合并结果。 */
+    @Update("UPDATE MERGE_PENDING_MASTER SET REQUEST_ID = NULL, ERROR_MESSAGE = NULL WHERE ID = #{pendingId}")
+    void clearPreviousApprovalResult(@Param("pendingId") Long pendingId);
 
     /**
      * 按业务层已经解析的筛选范围查询有效结果。

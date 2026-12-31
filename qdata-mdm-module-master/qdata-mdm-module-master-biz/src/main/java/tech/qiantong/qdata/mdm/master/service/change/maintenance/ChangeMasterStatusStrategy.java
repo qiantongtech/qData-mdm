@@ -27,28 +27,33 @@ package tech.qiantong.qdata.mdm.master.service.change.maintenance;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
-import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterFieldRespDTO;
 import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterModelRespDTO;
 import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestDO;
 import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterChangeRequestItemDO;
 import tech.qiantong.qdata.mdm.master.dal.dataobject.change.MasterExecuteTaskDO;
 import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataQueryRepository;
-import tech.qiantong.qdata.mdm.master.service.data.IMasterDataService;
-import tech.qiantong.qdata.mdm.master.util.MasterLifecycleRules;
 import tech.qiantong.qdata.mdm.master.dal.repository.data.maintenance.RecordMutation;
+import tech.qiantong.qdata.mdm.master.service.data.IMasterDataService;
+import tech.qiantong.qdata.mdm.master.service.data.IMasterDataVersionService;
+import tech.qiantong.qdata.mdm.master.util.MasterLifecycleRules;
 
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
-/** 单条生命周期操作仅写主记录状态和审计字段，不改业务字段或子表。 */
+/** 生命周期操作仅更新权威记录的状态和审计字段。 */
 @Component
 @RequiredArgsConstructor
 public class ChangeMasterStatusStrategy implements MaintenanceStrategy {
     private final MasterDataQueryRepository repository;
     private final IMasterDataService dataService;
+    private final IMasterDataVersionService versionService;
     private final MasterMaintenanceValidator validator;
 
     @Override
@@ -59,20 +64,6 @@ public class ChangeMasterStatusStrategy implements MaintenanceStrategy {
     @Override
     public MaintenanceResult execute(MasterExecuteTaskDO task, MasterChangeRequestDO request,
             MasterChangeRequestItemDO item, MasterModelRespDTO model) {
-        if (item.getMasterRecordId() == null || item.getMasterRecordId() <= 0) {
-            throw new ServiceException("状态申请缺少有效的主数据ID");
-        }
-        String target = MasterLifecycleRules.target(item.getChangeType(), item.getBeforeStatus());
-        if (!MasterLifecycleRules.isAction(item.getChangeType()) || target == null
-                || !target.equals(item.getTargetStatus())) {
-            throw new ServiceException("状态申请的操作或目标状态不符合生命周期规则");
-        }
-        if (request.getApplyReason() == null || request.getApplyReason().trim().isEmpty()) {
-            throw new ServiceException("状态申请缺少操作原因");
-        }
-        Map<String, String> submitted = MaintenanceData.snapshot(item.getBeforeData());
-        Map<String, Object> before = new LinkedHashMap<>(submitted);
-        before.put("STATUS", item.getBeforeStatus());
         MaintenanceWritePlan plan = plan(task, request, item, model);
         RecordMutation mutation = plan.getMutation();
         if (repository.updateRecordWithChildren(model.getDatasourceId(), MaintenanceData.table(model), item.getMasterRecordId(),
@@ -82,9 +73,52 @@ public class ChangeMasterStatusStrategy implements MaintenanceStrategy {
         return plan.getResult();
     }
 
+    public Map<Long, MaintenanceResult> executeApproved(MasterExecuteTaskDO task, MasterChangeRequestDO request,
+            List<MasterChangeRequestItemDO> items, MasterModelRespDTO model) {
+        String action = items.get(0).getChangeType();
+        if (items.stream().anyMatch(item -> !action.equals(item.getChangeType()))) {
+            throw new ServiceException("同一批状态申请必须使用同一个动作");
+        }
+        List<Long> recordIds = items.stream().map(MasterChangeRequestItemDO::getMasterRecordId)
+                .collect(Collectors.toList());
+        Map<Long, MaintenanceResult> results = new LinkedHashMap<>();
+        repository.writeRecordsAtomically(model.getDatasourceId(), MaintenanceData.table(model), model.getColumnMappings(),
+                recordIds, current -> {
+                    validator.validateStatusPermission(request.getApplicantId(), action);
+                    Map<Long, String> versions = versionService.getCurrentVersionNumbers(model.getModelId(), recordIds);
+                    List<RecordMutation> records = new ArrayList<>(items.size());
+                    Date writeTime = new Date();
+                    for (MasterChangeRequestItemDO item : items) {
+                        Long recordId = item.getMasterRecordId();
+                        try {
+                            if (!Objects.equals(versions.get(recordId), item.getCurrentVersionNo())) {
+                                throw new ServiceException("主数据版本已变化，请重新提交状态申请");
+                            }
+                            MaintenanceWritePlan plan = planForRecord(request, item, model, current.get(recordId), writeTime);
+                            records.add(plan.getMutation());
+                            results.put(item.getId(), plan.getResult());
+                        } catch (ServiceException ex) {
+                            throw new ServiceException("第 " + item.getItemNo() + " 条（主数据ID " + recordId
+                                    + "）校验未通过：" + ex.getMessage());
+                        }
+                    }
+                    task.setWriteTime(writeTime);
+                    return records;
+                });
+        return results;
+    }
+
     @Override
     public MaintenanceWritePlan plan(MasterExecuteTaskDO task, MasterChangeRequestDO request,
             MasterChangeRequestItemDO item, MasterModelRespDTO model) {
+        validator.validateApplicant(request.getApplicantId(), request.getChangeType());
+        validator.validateDataPermission(request.getApplicantId(), model, item.getChangeType(), Collections.emptySet());
+        Map<String, Object> current = dataService.getRecord(task.getInstanceId(), item.getMasterRecordId());
+        return planForRecord(request, item, model, current, new Date());
+    }
+
+    private MaintenanceWritePlan planForRecord(MasterChangeRequestDO request, MasterChangeRequestItemDO item,
+            MasterModelRespDTO model, Map<String, Object> current, Date writeTime) {
         String target = MasterLifecycleRules.target(item.getChangeType(), item.getBeforeStatus());
         if (target == null || !target.equals(item.getTargetStatus()))
             throw new ServiceException("状态申请的操作或目标状态不符合生命周期规则");
@@ -93,28 +127,15 @@ public class ChangeMasterStatusStrategy implements MaintenanceStrategy {
         Map<String, String> submitted = MaintenanceData.snapshot(item.getBeforeData());
         Map<String, Object> before = new LinkedHashMap<>(submitted);
         before.put("STATUS", item.getBeforeStatus());
-        validator.validateApplicant(request.getApplicantId(), request.getChangeType());
-        validator.validateDataPermission(request.getApplicantId(), model, item.getChangeType(), Collections.emptySet());
-        Map<String, Object> current = dataService.getRecord(task.getInstanceId(), item.getMasterRecordId());
         String currentStatus = MaintenanceData.text(MaintenanceData.value(current, "STATUS"));
         if (!Objects.equals(item.getBeforeStatus(), currentStatus)
                 || !target.equals(MasterLifecycleRules.target(item.getChangeType(), currentStatus))) {
             throw new ServiceException("主数据状态已变化或不允许此操作，请刷新后重新提交");
         }
-        for (MasterFieldRespDTO field : model.getFields()) {
-            if (field.getCode() == null || "SYSTEM".equalsIgnoreCase(field.getCategory())) continue;
-            String actual = MaintenanceData.fieldText(MaintenanceData.value(current, field.getCode()), field.getDataType());
-            if (!MaintenanceData.sameValue(submitted.get(field.getCode()), actual, field.getDataType())) {
-                throw new ServiceException("主数据已发生变化，请重新提交状态申请：" + field.getName());
-            }
-            before.put(field.getCode(), actual);
-        }
+        before.putAll(MaintenanceData.compareBusinessSnapshot(model, model.getFields(), submitted, current,
+                "请重新提交状态申请"));
         if ("CATEGORY".equalsIgnoreCase(model.getModelType())) {
-            String category = MaintenanceData.text(MaintenanceData.value(current, "CATEGORY_ID"));
-            if (!Objects.equals(submitted.get("CATEGORY_ID"), category)) {
-                throw new ServiceException("分类父级已变化，请重新提交状态申请");
-            }
-            before.put("CATEGORY_ID", category);
+            before.put("CATEGORY_ID", submitted.get("CATEGORY_ID"));
         }
         Map<String, Object> after = new LinkedHashMap<>(before);
         after.put("STATUS", target);
@@ -122,7 +143,7 @@ public class ChangeMasterStatusStrategy implements MaintenanceStrategy {
         updates.put("STATUS", target);
         systemValue(model, updates, "UPDATED_BY", request.getApplicantName());
         systemValue(model, updates, "UPDATED_BY_ID", String.valueOf(request.getApplicantId()));
-        systemValue(model, updates, "UPDATED_TIME", new Timestamp(System.currentTimeMillis()));
+        systemValue(model, updates, "UPDATED_TIME", new Timestamp(writeTime.getTime()));
         return new MaintenanceWritePlan(new MaintenanceResult(item.getMasterRecordId(), before, after, currentStatus, target),
                 new RecordMutation(item.getId(), item.getMasterRecordId(), updates, currentStatus,
                         MaintenanceData.json(after), Collections.emptyList()));

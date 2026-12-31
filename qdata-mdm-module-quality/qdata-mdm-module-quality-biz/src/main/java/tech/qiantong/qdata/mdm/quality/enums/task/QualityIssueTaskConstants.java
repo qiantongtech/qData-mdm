@@ -29,7 +29,10 @@ package tech.qiantong.qdata.mdm.quality.enums.task;
  */
 public final class QualityIssueTaskConstants {
 
-    /** 整改任务状态：待审批、审批中、已完成、已取消、处理中。 */
+    public static final String APPROVAL_BIZ_TYPE = "QUALITY_ISSUE_TASK_APPROVAL";
+    public static final String TASK_STATUS_REJECTED = "6";
+
+    /** 整改任务状态：待审批、审批中、已完成、已取消、处理中、已驳回。 */
     public static final String TASK_STATUS_PENDING_APPROVAL = "1";
     public static final String TASK_STATUS_IN_APPROVAL = "2";
     public static final String TASK_STATUS_COMPLETED = "3";

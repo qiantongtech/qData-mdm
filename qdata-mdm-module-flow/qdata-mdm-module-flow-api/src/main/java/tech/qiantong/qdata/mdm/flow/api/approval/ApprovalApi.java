@@ -133,6 +133,9 @@ public interface ApprovalApi {
      */
     String getRejectionReason(String processInstanceId);
 
+    /** 按审批结果读取指定流程实例最后一次通过或驳回的意见。 */
+    String getLatestApprovalComment(String processInstanceId, ApprovalStatusEnum result);
+
     /**
      * 回调失败（超过重试次数）后手动重推
      *

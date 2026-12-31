@@ -51,7 +51,10 @@
                 :key="item.label"
                 :label="item.label"
               >
-                <el-tag v-if="item.label === '处理状态'" :type="getOptionType(PENDING_STATUS_OPTIONS, item.status)">
+                <el-tag v-if="item.label === '处理状态'"
+                        :type="getOptionType(PENDING_STATUS_OPTIONS, item.status)"
+                        :class="String(item.status) === '6' ? 'el-tag--off' : ''"
+                >
                   {{ displayValue(item.value) }}
                 </el-tag>
                 <div v-else :class="['form-readonly', 'approval-view-value', { 'approval-view-value-singleline': item.label === '来源系统' }]">

@@ -59,7 +59,7 @@
               placeholder="由模型编码规则生成"
     />
     <el-input v-else v-model="value" :type="control === 'textarea' ? 'textarea' : 'text'" class="row-full"
-              :rows="control === 'textarea' ? 3 : undefined" :inputmode="getFieldInputMode(column)"
+              :rows="control === 'textarea' ? 3 : undefined" :inputmode="fieldInputMode(column)"
               :maxlength="control === 'textarea' ? '256个字符' : undefined"
               :show-word-limit="control === 'textarea'"
               :disabled="disabled || control === 'readonly'"
@@ -75,75 +75,8 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getMasterReferenceModel, getMasterData, getMasterClassificationOptions } from '@/api/master/data/data'
-
-function getFieldDataType(column) {
-  return String(column.dataType || '').trim().toUpperCase().replace(/\(.*\)$/, '')
-}
-
-function isAutomaticColumn(column) {
-  return String(column.encodingMode || '').toUpperCase() === 'AUTOMATIC'
-}
-
-function getFieldControl(column) {
-  const category = String(column.columnCategory || column.category || '').toUpperCase()
-  if (category === 'SYSTEM' || column.businessField === false) return 'readonly'
-  if (category === 'CLASS') return 'tree'
-  if (category === 'RELATION') return 'relation'
-  if (isAutomaticColumn(column)) return 'automatic'
-  if (column.dictTypeId != null && column.dictTypeId !== '') return 'dictionary'
-  const dataType = getFieldDataType(column)
-  if (/^(BOOL|BOOLEAN)$/.test(dataType)) return 'boolean'
-  if (dataType === 'DATE') return 'date'
-  if (/^(DATETIME|TIMESTAMP)$/.test(dataType)) return 'datetime'
-  if (/TEXT|CLOB/.test(dataType)) return 'textarea'
-  if (isIntegerColumn(column)) return 'integer'
-  if (isDecimalColumn(column)) return 'decimal'
-  return 'text'
-}
-
-function isIntegerColumn(column) { return /^(BIGINT|INTEGER|SMALLINT|INT|TINYINT)$/.test(getFieldDataType(column)) }
-
-function isDecimalColumn(column) { return /^(DECIMAL|NUMBER|NUMERIC|FLOAT|DOUBLE|REAL)$/.test(getFieldDataType(column)) }
-
-function getFieldInputMode(column) {
-  if (isIntegerColumn(column)) return 'numeric'
-  if (isDecimalColumn(column)) return 'decimal'
-  return undefined
-}
-
-function getRecordValue(row, code) {
-  if (!row || !code) return undefined
-  const key = Object.keys(row).find(name => name.toUpperCase() === String(code).toUpperCase())
-  return key == null ? undefined : row[key]
-}
-
-// 将生效记录转换为关联选项，并检查关联键唯一性。
-function buildRelationOptions(rows, column) {
-  const seen = new Set()
-  return rows.filter(row => String(getRecordValue(row, 'STATUS')) === '1').map(row => {
-    const value = getRecordValue(row, column.relatedCode)
-    const label = getRecordValue(row, column.displayCode)
-    if (value == null || label == null) throw new Error('关联模型未返回配置的关联键或展示字段')
-    if (seen.has(String(value))) throw new Error('关联键存在重复数据，无法选择')
-    seen.add(String(value))
-    return { value: String(value), label: String(label) }
-  })
-}
-
-function buildClassificationOptions(nodes) {
-  return (nodes || []).map(node => ({
-    key: String(node.id), value: String(node.value), label: node.label,
-    disabled: !node.assignable, children: buildClassificationOptions(node.children)
-  }))
-}
-
-function findOptionLabel(options, value) {
-  for (const option of options) {
-    if (String(option.value) === value) return option.label
-    const childLabel = option.children?.length ? findOptionLabel(option.children, value) : undefined
-    if (childLabel !== undefined) return childLabel
-  }
-}
+import { fieldControl, fieldInputMode } from '../utils/maintenanceField'
+import { classificationOptions, relationOptions } from '../utils/maintenanceOptions'
 
 const props = defineProps({
   modelValue: { type: [String, Number, Boolean], default: '' },
@@ -151,17 +84,10 @@ const props = defineProps({
   placeholder: { type: String, default: '' },
   disabled: Boolean
 })
-const emit = defineEmits(['update:modelValue', 'loadError', 'referenceLabel'])
+const emit = defineEmits(['update:modelValue', 'loadError'])
 const value = computed({ get: () => props.modelValue == null ? '' : String(props.modelValue),
-  set: next => {
-    const storedValue = next == null ? '' : String(next)
-    emit('update:modelValue', storedValue)
-    const referenceOptions = control.value === 'dictionary' ? props.column.referenceOptions || [] : options.value
-    const label = storedValue === '' ? undefined : findOptionLabel(referenceOptions, storedValue)
-    emit('referenceLabel', label)
-  }
-})
-const control = computed(() => getFieldControl(props.column))
+  set: next => emit('update:modelValue', next == null ? '' : String(next)) })
+const control = computed(() => fieldControl(props.column))
 const options = ref([])
 const loading = ref(false)
 const error = ref('')
@@ -201,13 +127,13 @@ async function load(query = '', nextPage = 1) {
         displayCode: column.displayCode, nodeRule: column.nodeRule || undefined, displayMode: column.displayMode || undefined
       })
       if (expected !== serial) return
-      options.value = buildClassificationOptions(response?.data?.nodes || [])
+      options.value = classificationOptions(response?.data?.nodes || [])
       hasMore.value = false
     } else {
       const response = await getMasterData(model.instanceId, { ...params, name: query || undefined })
       if (expected !== serial) return
       const rows = response?.data?.rows || []
-      const loaded = buildRelationOptions(rows, column)
+      const loaded = relationOptions(rows, column)
       const combined = nextPage === 1 ? loaded : [...options.value, ...loaded]
       options.value = [...new Map(combined.map(option => [option.value, option])).values()]
       hasMore.value = nextPage * 50 < Number(response?.data?.total || 0)

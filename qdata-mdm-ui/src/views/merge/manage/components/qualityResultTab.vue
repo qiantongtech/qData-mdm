@@ -94,7 +94,7 @@ const configuredRows = computed(() => {
   )
   const requiredFields = fields.filter((field) => isEnabledFlag(field.requiredFlag)
     && String(field.columnCategory || '').toUpperCase() !== 'SYSTEM'
-    && field.encodingVersionId == null
+    && !(String(field.encodingMode || '').toUpperCase() === 'AUTOMATIC' && field.encodingVersionId != null)
     && !configuredRequiredFields.has(String(field.id)))
   if (requiredFields.length) {
     rules.unshift({

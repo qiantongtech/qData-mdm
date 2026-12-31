@@ -52,6 +52,7 @@ import tech.qiantong.qdata.mdm.common.core.domain.model.LoginUser;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
 import tech.qiantong.qdata.mdm.common.utils.SecurityUtils;
 import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalApi;
+import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalStatusEnum;
 import tech.qiantong.qdata.mdm.flow.api.approval.ApprovalSubmitSourceEnum;
 import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalRespDTO;
 import tech.qiantong.qdata.mdm.flow.api.approval.dto.ApprovalSubmitReqDTO;
@@ -279,10 +280,18 @@ public class FlyflowApprovalApi implements ApprovalApi {
 
     @Override
     public String getRejectionReason(String processInstanceId) {
-        if (StrUtil.isBlank(processInstanceId)) {
+        return getLatestApprovalComment(processInstanceId, ApprovalStatusEnum.REJECTED);
+    }
+
+    @Override
+    public String getLatestApprovalComment(String processInstanceId, ApprovalStatusEnum result) {
+        if (StrUtil.isBlank(processInstanceId)
+                || (result != ApprovalStatusEnum.APPROVED && result != ApprovalStatusEnum.REJECTED)) {
             return null;
         }
-        return taskService.getProcessInstanceComments(processInstanceId, ApproveDescTypeEnum.REFUSE.getType())
+        ApproveDescTypeEnum type = result == ApprovalStatusEnum.APPROVED
+                ? ApproveDescTypeEnum.PASS : ApproveDescTypeEnum.REFUSE;
+        return taskService.getProcessInstanceComments(processInstanceId, type.getType())
                 .stream()
                 .max(Comparator.comparing(Comment::getTime).thenComparing(Comment::getId))
                 .map(Comment::getFullMessage)

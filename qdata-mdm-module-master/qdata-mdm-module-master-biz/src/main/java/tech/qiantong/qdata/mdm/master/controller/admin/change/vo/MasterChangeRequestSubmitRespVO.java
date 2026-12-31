@@ -37,4 +37,5 @@ public class MasterChangeRequestSubmitRespVO {
     private String approvalStatus;
     private Integer itemCount;
     private boolean flowStarted;
+    private String processInstanceId;
 }

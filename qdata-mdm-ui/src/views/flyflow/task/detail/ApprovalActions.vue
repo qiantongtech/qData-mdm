@@ -7,6 +7,7 @@ const props = defineProps({
   taskId: {type: String, required: true},
   ready: Boolean,
   timeline: {type: Object, default: null},
+  flowForm: {type: Object, default: null},
 });
 const emit = defineEmits(['submitted']);
 const operations = ref();
@@ -26,12 +27,19 @@ function open(operation) {
   visible.value = true;
 }
 
-// 再次确认详情可办理且操作与弹窗选择一致，意见校验通过后再传递用户指定的后续办理人。
+// 普通流程沿用表单、节点选人校验和可选意见；系统业务仍要求填写意见。
 async function validate(operation, done) {
-  if (!props.ready || operation !== selection.value || !(await comment.value?.validateOpinion())) {
-    return done(false);
+  if (!props.ready || operation !== selection.value) return done(false);
+  const nodes = props.timeline.formatSelectNodeUser();
+  if (props.flowForm) {
+    if (!props.timeline.validate(operation)) return done(false);
+    return props.flowForm.validate((valid, values) => {
+      // 关闭确认框，让用户看到并修正表单上的错误，保留已填写的意见。
+      if (!valid) visible.value = false;
+      done(valid && props.ready, {...values, ...nodes});
+    });
   }
-  done(true, props.timeline.formatSelectNodeUser());
+  done(await comment.value?.validateOpinion() && props.ready, nodes);
 }
 
 function submitted() {
@@ -53,7 +61,7 @@ function submitted() {
                  :show-close="!operations?.submitting" :close-on-press-escape="!operations?.submitting"
       >
         <CommentHandle ref="comment" v-model:approval-selection="selection" :approval-options="[]"
-                       :content="content" comment-required :disabled="operations?.submitting"
+                       :content="content" :comment-required="!flowForm" :disabled="operations?.submitting"
         />
         <template #footer>
           <div class="dialog-footer">

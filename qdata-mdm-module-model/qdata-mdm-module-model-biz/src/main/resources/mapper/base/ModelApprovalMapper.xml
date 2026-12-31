@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  This file is part of qData-mdm.
+
+  Copyright (c) 2026-present Jiangsu Qiantong Technology Co., Ltd.
+
+  Use, reproduction, modification, and distribution of this file are
+  subject to the terms of the LICENSE file in the project root directory.
+
+  For both commercial and non-commercial use, you must comply with the
+  requirements in LICENSE to retain the qData-mdm logo, copyright notices,
+  license notices, and attribution information. Any removal, concealment,
+  obscuring, replacement, or modification of such marks or notices requires
+  a separate commercial license obtained in advance from
+  Jiangsu Qiantong Technology Co., Ltd.
+
+  When reproducing, modifying, or distributing this file or derivative
+  source code, you must retain this file header notice in its entirety.
+
+  This notice is a summary of the license terms. The LICENSE file governs
+  the specific rights and obligations.
+
+  Commercial licensing inquiries: https://docs.qdata.tech/business/policy.html
+-->
+
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="tech.qiantong.qdata.mdm.model.dal.mapper.base.ModelApprovalMapper">
+
+    <resultMap id="ModelApprovalRecordResult" type="tech.qiantong.qdata.mdm.model.controller.admin.base.vo.ModelApprovalRecordRespVO">
+        <id property="processInstanceId" column="PROCESS_INSTANCE_ID"/>
+        <result property="changeType" column="BIZ_TYPE"/>
+        <result property="approvalStatus" column="STATUS"/>
+        <result property="applicantId" column="CREATOR_ID"/>
+        <result property="applicantName" column="CREATE_BY"/>
+        <result property="submitTime" column="CREATE_TIME"/>
+        <result property="finishTime" column="FINISH_TIME"/>
+    </resultMap>
+
+    <resultMap id="ModelApprovalResult" type="tech.qiantong.qdata.mdm.model.dal.dataobject.base.ModelApprovalDO">
+        <id property="processInstanceId" column="PROCESS_INSTANCE_ID"/>
+        <result property="modelId" column="MODEL_ID"/>
+        <result property="versionId" column="VERSION_ID"/>
+        <result property="versionStatus" column="VERSION_STATUS"/>
+        <result property="bizType" column="BIZ_TYPE"/>
+        <result property="status" column="STATUS"/>
+        <result property="datasourceId" column="DATASOURCE_ID"/>
+        <result property="creatorId" column="CREATOR_ID"/>
+        <result property="createBy" column="CREATE_BY"/>
+        <result property="requestData" column="REQUEST_DATA"/>
+        <result property="detailData" column="DETAIL_DATA"/>
+    </resultMap>
+
+    <select id="selectRecords" resultMap="ModelApprovalRecordResult">
+        SELECT a.PROCESS_INSTANCE_ID, a.BIZ_TYPE, a.STATUS, a.CREATOR_ID,
+               a.CREATE_BY, a.CREATE_TIME, a.FINISH_TIME
+        FROM MODEL_BASE_APPROVAL a
+        JOIN MODEL_BASE m ON m.ID = a.MODEL_ID AND m.DEL_FLAG = '0'
+        WHERE a.MODEL_ID = #{modelId}
+        ORDER BY a.CREATE_TIME DESC, a.PROCESS_INSTANCE_ID DESC
+    </select>
+
+    <select id="lockModel" resultType="java.lang.Long">
+        SELECT ID
+        FROM MODEL_BASE
+        WHERE ID = #{id}
+          AND DEL_FLAG = '0'
+          AND (PARENT_ID IS NULL OR PARENT_ID = 0)
+        FOR UPDATE
+    </select>
+
+    <select id="countRunning" resultType="int">
+        SELECT COUNT(*)
+        FROM MODEL_BASE_APPROVAL
+        WHERE MODEL_ID = #{id}
+          AND STATUS = 'RUNNING'
+          AND BIZ_TYPE IN ('MODEL_UPDATE', 'MODEL_PUBLISH', 'MODEL_DISABLE')
+    </select>
+
+    <select id="lockApproval" resultMap="ModelApprovalResult">
+        SELECT PROCESS_INSTANCE_ID, MODEL_ID, VERSION_ID, VERSION_STATUS, BIZ_TYPE, STATUS,
+               DATASOURCE_ID, CREATOR_ID, CREATE_BY, REQUEST_DATA, DETAIL_DATA
+        FROM MODEL_BASE_APPROVAL
+        WHERE PROCESS_INSTANCE_ID = #{instanceId}
+        FOR UPDATE
+    </select>
+
+    <update id="finish">
+        UPDATE MODEL_BASE_APPROVAL
+        SET STATUS = #{status},
+            FINISH_TIME = CURRENT_TIMESTAMP
+        WHERE PROCESS_INSTANCE_ID = #{instanceId}
+          AND STATUS = 'RUNNING'
+    </update>
+
+    <select id="selectDatasourceName" resultType="java.lang.String">
+        SELECT DATASOURCE_NAME
+        FROM INGEST_DATASOURCE
+        WHERE ID = #{id}
+          AND VALID_FLAG = '1'
+          AND DEL_FLAG = '0'
+    </select>
+
+    <select id="selectDatasourceType" resultType="java.lang.String">
+        SELECT DATASOURCE_TYPE
+        FROM INGEST_DATASOURCE
+        WHERE ID = #{id}
+    </select>
+</mapper>

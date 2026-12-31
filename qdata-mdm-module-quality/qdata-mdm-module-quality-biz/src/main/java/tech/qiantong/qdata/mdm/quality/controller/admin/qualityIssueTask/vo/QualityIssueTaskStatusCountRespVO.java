@@ -37,6 +37,8 @@ public class QualityIssueTaskStatusCountRespVO {
     private Long pendingCount = 0L;
     @Schema(description = "审批中任务数量")
     private Long processingCount = 0L;
+    @Schema(description = "已驳回任务数量")
+    private Long rejectedCount = 0L;
     @Schema(description = "已完成任务数量")
     private Long completedCount = 0L;
     @Schema(description = "已取消任务数量")

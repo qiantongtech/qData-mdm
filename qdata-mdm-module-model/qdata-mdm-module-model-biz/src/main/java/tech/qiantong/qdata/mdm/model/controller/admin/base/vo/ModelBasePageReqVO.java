@@ -67,7 +67,7 @@ public class ModelBasePageReqVO extends PageParam {
     @Schema(hidden = true)
     private List<Long> scopeLayerIds;
 
-    @Schema(description = "模型类型", example = "")
+    @Schema(description = "模型类型；0：普通模型，1：分类模型", example = "")
     private String type;
 
     @Schema(description = "版本id", example = "")
@@ -82,7 +82,10 @@ public class ModelBasePageReqVO extends PageParam {
     @Schema(description = "逻辑删除标志；0：未删除，1：已删除", example = "")
     private Boolean delFlag;
 
-    @Schema(description = "模型状态；0：草稿，1：已发布，2：修订中，3：已封存，4：已删除", example = "")
+    /**
+     * 按模型定义页的展示状态筛选。当前版本有在途申请时命中 5，不再命中原版本状态。
+     */
+    @Schema(description = "模型状态；0：草稿，1：已发布，2：修订中，3：已封存，4：已删除，5：审批中")
     private Long status;
 
 }

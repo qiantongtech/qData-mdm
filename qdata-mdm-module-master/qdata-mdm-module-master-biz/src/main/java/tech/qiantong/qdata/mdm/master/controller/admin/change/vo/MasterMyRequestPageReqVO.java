@@ -72,7 +72,7 @@ public class MasterMyRequestPageReqVO extends PageParam {
     /** 当前目录及其所有下级目录的 ID。 */
     private List<Long> layerIds;
 
-    @Pattern(regexp = "\\s*[0-4]?\\s*", message = "审批状态无效")
+    @Pattern(regexp = "\\s*[0-5]?\\s*", message = "审批状态无效")
     private String approvalStatus;
 
     @Pattern(regexp = "(?i)\\s*(?:ALL|PROCESSING|ENDED)?\\s*", message = "状态分组无效")

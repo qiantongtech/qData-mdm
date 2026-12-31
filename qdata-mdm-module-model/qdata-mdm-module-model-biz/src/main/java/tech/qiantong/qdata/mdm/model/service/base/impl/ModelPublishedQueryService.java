@@ -491,6 +491,10 @@ public class ModelPublishedQueryService implements ModelPublishedApi {
             }
             // 转为明确的字段DTO，未声明的内部配置不会作为任意JSON向外返回。
             ModelPublishedColumnRespDTO column = BeanUtils.toBean(field, ModelPublishedColumnRespDTO.class);
+            if (!"AUTOMATIC".equalsIgnoreCase(column.getEncodingMode())) {
+                column.setEncodingVersionId(null);
+                column.setEncodingRuleConfig(null);
+            }
             fields.add(column);
             if (column.getDictTypeId() != null) {
                 referenceIds.add(column.getDictTypeId());

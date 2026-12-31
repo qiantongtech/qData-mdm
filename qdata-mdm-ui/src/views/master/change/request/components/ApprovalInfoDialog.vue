@@ -37,7 +37,7 @@
       >
         <template #approvalStatus>
           <dict-tag v-if="hasValue(row?.MASTER_APPROVAL_STATUS)"
-                    :options="approvalStatusOptions" :value="row.MASTER_APPROVAL_STATUS"
+                    :options="statusOptions" :value="row.MASTER_APPROVAL_STATUS"
           />
           <span v-else>{{ approvalStatus }}</span>
         </template>
@@ -53,6 +53,7 @@
 
 <script setup name="MasterChangeApprovalInfoDialog">
 import { computed, ref } from 'vue'
+import { requestApprovalStatusOptions } from '../utils/requestDetail'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -61,6 +62,8 @@ const props = defineProps({
   changeType: { type: String, default: '-' },
   approvalStatusOptions: { type: Array, default: () => [] }
 })
+
+const statusOptions = computed(() => requestApprovalStatusOptions(props.approvalStatusOptions))
 
 const infoItems = computed(() => [
   { label: '申请编号', key: 'MASTER_APPROVAL_REQUEST_NO' },

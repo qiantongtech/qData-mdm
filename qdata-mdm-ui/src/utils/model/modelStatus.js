@@ -29,6 +29,7 @@ export const MODEL_STATUS = Object.freeze({
     REVISING: 2, // 修订中。
     SEALED: 3, // 已封存。
     HISTORY: 4, // 历史版本，再次发布后被新版本覆盖的版本。
+    APPROVING: 5, // 模型修改、发布或停用审批中。
 });
 
 /** 状态展示和筛选统一使用这些名称。 */
@@ -39,4 +40,5 @@ export const MODEL_STATUS_OPTIONS = Object.freeze([
     {label: '修订中', value: MODEL_STATUS.REVISING, elTagType: 'warning'},
     {label: '已封存', value: MODEL_STATUS.SEALED, elTagType: 'danger'},
     {label: '历史版本', value: MODEL_STATUS.HISTORY, elTagType: 'info'},
+    {label: '审批中', value: MODEL_STATUS.APPROVING, elTagType: 'warning'},
 ]);

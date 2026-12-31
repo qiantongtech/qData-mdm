@@ -161,6 +161,7 @@ public class ModelEncodingServiceImpl extends ServiceImpl<ModelEncodingMapper, M
 
         Map<Long, Long> usageMap = iModelColumnService.list(new QueryWrapper<ModelColumnDO>()
                         .select("encoding_version_id")
+                        .eq("encoding_mode", "AUTOMATIC")
                         .in("encoding_version_id", versionIdList)).stream()
                 .filter(column -> column.getEncodingVersionId() != null)
                 .collect(Collectors.groupingBy(ModelColumnDO::getEncodingVersionId, Collectors.counting()));
@@ -236,6 +237,7 @@ public class ModelEncodingServiceImpl extends ServiceImpl<ModelEncodingMapper, M
         ModelEncodingDO encoding = modelEncodingMapper.selectById(id);
         if (encoding == null || encoding.getCurrentVersionId() == null) return 0L;
         return iModelColumnService.count(new QueryWrapper<ModelColumnDO>()
+                .eq("encoding_mode", "AUTOMATIC")
                 .eq("encoding_version_id", encoding.getCurrentVersionId()));
     }
 
@@ -248,6 +250,7 @@ public class ModelEncodingServiceImpl extends ServiceImpl<ModelEncodingMapper, M
                 .collect(Collectors.toList());
         return !versionIds.isEmpty()
                 && iModelColumnService.count(new QueryWrapper<ModelColumnDO>()
+                .eq("encoding_mode", "AUTOMATIC")
                 .in("encoding_version_id", versionIds)) > 0;
     }
 
@@ -269,6 +272,7 @@ public class ModelEncodingServiceImpl extends ServiceImpl<ModelEncodingMapper, M
     public List<ModelEncodingUsageRespVO> getUsageByVersionId(Long encodingVersionId) {
         if (encodingVersionId == null) return Collections.emptyList();
         List<ModelColumnDO> columns = iModelColumnService.list(new QueryWrapper<ModelColumnDO>()
+                .eq("encoding_mode", "AUTOMATIC")
                 .eq("encoding_version_id", encodingVersionId).orderByAsc("sort_order", "id"));
         Map<Long, List<ModelColumnDO>> columnsByModel = columns.stream()
                 .filter(column -> column.getModelId() != null)

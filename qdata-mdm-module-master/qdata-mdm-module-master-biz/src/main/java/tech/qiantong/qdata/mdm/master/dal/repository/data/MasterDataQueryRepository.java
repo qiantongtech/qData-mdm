@@ -26,36 +26,33 @@ package tech.qiantong.qdata.mdm.master.dal.repository.data;
 
 import org.springframework.stereotype.Repository;
 import tech.qiantong.qdata.mdm.common.constant.HttpStatus;
+import tech.qiantong.qdata.mdm.common.database.sql.SqlTemplate;
+import tech.qiantong.qdata.mdm.common.database.sql.SqlTemplate.Aggregate;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
 import tech.qiantong.qdata.mdm.common.utils.DateUtils;
 import tech.qiantong.qdata.mdm.master.controller.admin.data.vo.MasterDataPageReqVO;
 import tech.qiantong.qdata.mdm.master.dal.dto.data.MasterDataQueryDTO;
 import tech.qiantong.qdata.mdm.master.dal.dto.data.MasterDataStatisticsDTO;
 import tech.qiantong.qdata.mdm.master.dal.dto.data.MasterDataTreeNodeDTO;
-import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataConnectionProvider.TableAccess;
 import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataConnectionProvider.RequestContext;
-import tech.qiantong.qdata.mdm.master.dal.repository.data.maintenance.TableMutation;
-import tech.qiantong.qdata.mdm.common.database.sql.SqlTemplate;
-import tech.qiantong.qdata.mdm.common.database.sql.SqlTemplate.Aggregate;
+import tech.qiantong.qdata.mdm.master.dal.repository.data.MasterDataConnectionProvider.TableAccess;
 import tech.qiantong.qdata.mdm.master.dal.repository.data.maintenance.RecordMutation;
+import tech.qiantong.qdata.mdm.master.dal.repository.data.maintenance.TableMutation;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Date;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** 动态主表查询；目标连接、SELECT、计数及分页复用 common。 */
+/**
+ * 动态主表查询；目标连接、SELECT、计数及分页复用 common。
+ */
 @Repository
 public class MasterDataQueryRepository {
-    /** Repository 只定义业务统计项，SQL 语法及参数生成交给 common。 */
+    /**
+     * Repository 只定义业务统计项，SQL 语法及参数生成交给 common。
+     */
     private static final List<Aggregate> STATISTICS_AGGREGATES = Collections.unmodifiableList(Arrays.asList(
             Aggregate.count("DATA_COUNT"),
             Aggregate.countWhen("STATUS", "1", "ACTIVE_COUNT"),
@@ -65,7 +62,12 @@ public class MasterDataQueryRepository {
 
     private final MasterDataConnectionProvider connections;
 
-    public MasterDataQueryRepository(MasterDataConnectionProvider connections) { this.connections = connections; }
+    /**
+     * 由连接提供方按模型的数据源选择目标库，仓储不持有某个实例的固定连接。
+     */
+    public MasterDataQueryRepository(MasterDataConnectionProvider connections) {
+        this.connections = connections;
+    }
 
     public Set<String> findPhysicalColumns(Long datasourceId, String table) {
         return connections.forTable(datasourceId, table).columns();
@@ -76,9 +78,12 @@ public class MasterDataQueryRepository {
         return access.count(access.select(Collections.singletonList("ID")) + parts.sql, parts.parameters);
     }
 
+    /**
+     * 按查询条件读取一页正式数据，使用与当前字段映射一致的排序列。
+     */
     public List<Map<String, Object>> selectPage(TableAccess access, MasterDataQueryDTO condition,
-            Collection<String> selectColumns, MasterDataPageReqVO request,
-            long offset, int pageSize) {
+                                                Collection<String> selectColumns, MasterDataPageReqVO request,
+                                                long offset, int pageSize) {
         SqlParts parts = where(access, condition);
         String ordering = orderBy(access, selectColumns, request, false);
         return access.page(access.select(selectColumns) + parts.sql + " ORDER BY " + ordering,
@@ -90,7 +95,7 @@ public class MasterDataQueryRepository {
      * 更新时间为空时回退创建时间，避免只有创建时间的新记录漏同步；按时间及ID稳定升序返回。
      */
     public List<Map<String, Object>> selectSyncList(Long datasourceId, String table, Map<String, String> mappings,
-            Collection<String> selectColumns, Date updatedAfter, String status) {
+                                                    Collection<String> selectColumns, Date updatedAfter, String status) {
         TableAccess access = connections.forTable(datasourceId, table).withColumns(mappings);
         String updated = access.contains("UPDATED_TIME") ? "UPDATED_TIME"
                 : access.contains("UPDATE_TIME") ? "UPDATE_TIME" : null;
@@ -107,16 +112,21 @@ public class MasterDataQueryRepository {
                 + access.column("ID") + " ASC", parts.parameters);
     }
 
-    /** 分类树表读取全部匹配记录，避免父子节点被行分页拆开。 */
+    /**
+     * 分类树表读取全部匹配记录，避免父子节点被行分页拆开。
+     */
     public List<Map<String, Object>> selectCategoryList(TableAccess access, MasterDataQueryDTO condition,
-            Collection<String> selectColumns, MasterDataPageReqVO request) {
+                                                        Collection<String> selectColumns, MasterDataPageReqVO request) {
         SqlParts parts = where(access, condition);
         String ordering = orderBy(access, selectColumns, request, true);
         return access.query(access.select(selectColumns) + parts.sql + " ORDER BY " + ordering, parts.parameters);
     }
 
+    /**
+     * 仅允许按本次投影中实际存在的字段排序，非 ID 排序追加 ID 作为并列值的稳定顺序。
+     */
     private String orderBy(TableAccess access, Collection<String> selectColumns,
-            MasterDataPageReqVO request, boolean category) {
+                           MasterDataPageReqVO request, boolean category) {
         String order = request == null || request.getOrderByColumn() == null ? "" : request.getOrderByColumn().trim();
         String direction = request == null || request.getIsAsc() == null ? "" : request.getIsAsc().trim();
         if (!direction.isEmpty() && !"asc".equalsIgnoreCase(direction) && !"desc".equalsIgnoreCase(direction)) {
@@ -135,8 +145,11 @@ public class MasterDataQueryRepository {
         return ordering;
     }
 
+    /**
+     * 根据发布列映射查询记录明细，保留所有命中行供上层识别重复 ID。
+     */
     public List<Map<String, Object>> selectDetail(Long datasourceId, String table, Collection<String> columns, Long recordId,
-            Map<String, String> mappings) {
+                                                  Map<String, String> mappings) {
         TableAccess access = connections.forTable(datasourceId, table).withColumns(mappings);
         return selectDetail(access, columns, recordId);
     }
@@ -147,18 +160,45 @@ public class MasterDataQueryRepository {
         return access.query(access.select(columns) + parts.sql, parts.parameters);
     }
 
-    /** 请求内复用目标连接，结束时统一关闭。 */
+    /**
+     * 按记录 ID 批量读取正式数据。空集合直接返回，不打开数据源连接。
+     */
+    public List<Map<String, Object>> selectRecordsByIds(Long datasourceId, String table, Map<String, String> mappings,
+                                                        Collection<Long> recordIds) {
+        if (recordIds.isEmpty()) return Collections.emptyList();
+        TableAccess access = connections.forTable(datasourceId, table).withColumns(mappings);
+        return selectRecordsByIds(access, recordIds);
+    }
+
+    /**
+     * 复用请求内的表访问对象，按主数据 ID 集合读取未删除的记录，不按 ID 合并重复行。
+     */
+    public List<Map<String, Object>> selectRecordsByIds(TableAccess access, Collection<Long> recordIds) {
+        if (recordIds.isEmpty()) return Collections.emptyList();
+        SqlParts parts = normal(access);
+        parts.in(access.column("ID"), "recordIds", recordIds);
+        return access.query(access.select(access.columns()) + parts.sql, parts.parameters);
+    }
+
+    /**
+     * 请求内复用目标连接，结束时统一关闭。
+     */
     public RequestContext openRequest() {
         return connections.openRequest();
     }
 
-    /** 统计失败静默返回0的请求上下文。 */
+    /**
+     * 统计失败静默返回0的请求上下文。
+     */
     public RequestContext openQuietRequest() {
         return connections.openQuietRequest();
     }
 
+    /**
+     * 按发布映射统计权威表记录；缺少统计所需的物理列时返回 null，区别于零条记录。
+     */
     public MasterDataStatisticsDTO selectStatistics(RequestContext context, Long datasourceId, String table,
-            Map<String, String> publishedColumns) {
+                                                    Map<String, String> publishedColumns) {
         if (publishedColumns == null) return null;
         for (String key : new String[]{"STATUS", "UPDATED_TIME", "DEL_FLAG"}) {
             String column = publishedColumns.get(key);
@@ -168,7 +208,9 @@ public class MasterDataQueryRepository {
         return selectStatistics(access);
     }
 
-    /** 卡片和列表共用聚合模板；总量、状态数量和最近更新时间同次查询。 */
+    /**
+     * 卡片和列表共用聚合模板；总量、状态数量和最近更新时间同次查询。
+     */
     public MasterDataStatisticsDTO selectStatistics(TableAccess access) {
         List<Aggregate> aggregates = new ArrayList<>(STATISTICS_AGGREGATES);
         if (access.contains("UPDATED_TIME")) aggregates.add(Aggregate.max("UPDATED_TIME", "LATEST_TIME"));
@@ -222,7 +264,9 @@ public class MasterDataQueryRepository {
         return result;
     }
 
-    /** 编码引用字段的已填写条数，空值、空串和仅含空格的值均不计入。 */
+    /**
+     * 编码引用字段的已填写条数，空值、空串和仅含空格的值均不计入。
+     */
     public long countNonBlankFieldValues(TableAccess access, String column) {
         SqlTemplate template = SqlTemplate.aggregate(access, Collections.singletonList(Aggregate.countNonBlank(column, "USAGE_COUNT")),
                 Collections.singletonMap("DEL_FLAG", "0"));
@@ -246,34 +290,61 @@ public class MasterDataQueryRepository {
      * 更新权威主表单条记录；调用方必须先完成模型、字段及业务规则校验。
      */
     public int updateRecord(Long datasourceId, String table, Long recordId,
-            Map<String, Object> values, Map<String, String> mappings, String expectedStatus) {
+                            Map<String, Object> values, Map<String, String> mappings, String expectedStatus) {
         if (values == null || values.isEmpty()) throw new ServiceException("没有可更新的业务字段");
         return connections.forTable(datasourceId, table).withColumns(mappings)
                 .updateById(values, recordId, expectedStatus);
     }
 
-    /** 正式数据与子表在同一目标库事务提交。 */
+    /**
+     * 正式数据与子表在同一目标库事务提交。
+     */
     public int updateRecordWithChildren(Long datasourceId, String table, Long recordId,
-            Map<String, Object> values, Map<String, String> mappings, String expectedStatus,
-            List<TableMutation> children) {
+                                        Map<String, Object> values, Map<String, String> mappings, String expectedStatus,
+                                        List<TableMutation> children) {
         return connections.forTable(datasourceId, table).withColumns(mappings)
                 .updateByIdWithChildren(values, recordId, expectedStatus, children);
     }
 
-    /** 正式数据新增与子表在同一目标库事务提交。 */
+    /**
+     * 先锁定正式记录并调用快照校验，再在同一写入操作内处理主表和子表。
+     */
+    public int updateRecordWithChildrenLocked(Long datasourceId, String table, Map<String, String> mappings,
+                                              RecordMutation mutation, Consumer<Map<String, Object>> verifySnapshot) {
+        return connections.forTable(datasourceId, table).withColumns(mappings)
+                .updateByIdWithChildrenLocked(mutation, verifySnapshot);
+    }
+
+    /**
+     * 正式数据新增与子表在同一目标库事务提交。
+     */
     public Long insertRecordWithChildren(Long datasourceId, String table, Long legacyRecordId,
-            Map<String, Object> values, Map<String, String> mappings, List<TableMutation> children) {
+                                         Map<String, Object> values, Map<String, String> mappings, List<TableMutation> children) {
         return connections.forTable(datasourceId, table).withColumns(mappings)
                 .insertWithChildren(values, legacyRecordId, children);
     }
 
+    /**
+     * 按既定变更计划原子写入整批记录。
+     */
     public Map<Long, Long> writeRecordsAtomically(Long datasourceId, String table, Map<String, String> mappings,
-            List<RecordMutation> records) {
+                                                  List<RecordMutation> records) {
         return connections.forTable(datasourceId, table).withColumns(mappings).writeRecordsAtomically(records);
     }
 
+    /**
+     * 锁定指定记录后再生成变更计划，确保计划基于锁内读取的值。
+     */
+    public void writeRecordsAtomically(Long datasourceId, String table, Map<String, String> mappings,
+                                       Collection<Long> recordIds, Function<Map<Long, Map<String, Object>>, List<RecordMutation>> planLocked) {
+        connections.forTable(datasourceId, table).withColumns(mappings).writeRecordsAtomically(recordIds, planLocked);
+    }
+
+    /**
+     * 唯一性校验覆盖已删除记录。修改时仅排除当前记录，值比较使用目标库的字段类型。
+     */
     public long countByColumn(Long datasourceId, String table, String column, Object value, Long excludeRecordId,
-            Map<String, String> mappings) {
+                              Map<String, String> mappings) {
         TableAccess access = connections.forTable(datasourceId, table).withColumns(mappings);
         SqlParts parts = new SqlParts();
         parts.eq(access.column(column), "value", access.jdbcParameter(column, value));
@@ -284,9 +355,119 @@ public class MasterDataQueryRepository {
         return access.count(access.select(Collections.singletonList("ID")) + parts.sql, parts.parameters);
     }
 
-    /** 关联字段只能引用未删除且生效的正式记录。 */
+    /**
+     * 与 countByColumn 一致，唯一性检查包含已删除记录，每个候选值只排除本行。
+     * 比较交给目标库，保留排序规则、数值精度及 CHAR 补空格等语义。
+     */
+    public Set<Long> findUniqueConflicts(TableAccess access, String column, Map<Long, Object> values) {
+        if (values.isEmpty()) return Collections.emptySet();
+        String field = access.column(column);
+        String id = access.column("ID");
+        SqlParts parts = new SqlParts();
+        List<String> counts = new ArrayList<>();
+        List<Object> candidates = new ArrayList<>();
+        // 每个候选值独立排除本行 ID。若一次排除整批 ID，会漏掉与其他选中记录的冲突。
+        values.forEach((recordId, value) -> {
+            int i = counts.size();
+            Object parameter = access.jdbcParameter(column, value);
+            candidates.add(parameter);
+            parts.parameters.put("value" + i, parameter);
+            parts.parameters.put("id" + i, recordId);
+            counts.add("COUNT(CASE WHEN " + field + " = :value" + i + " AND " + id + " <> :id" + i
+                    + " THEN 1 END) AS " + access.quoteIdentifier("C" + i));
+        });
+        parts.in(field, "candidates", candidates);
+        Map<String, Object> result = aggregateRow(access, counts, parts);
+        Set<Long> conflicts = new LinkedHashSet<>();
+        // 按构造聚合列时的遍历顺序，将 C0、C1 等计数对应回原记录 ID。
+        int i = 0;
+        for (Long recordId : values.keySet()) {
+            if (requiredLong(result, "C" + i++) > 0) conflicts.add(recordId);
+        }
+        return conflicts;
+    }
+
+    /**
+     * 同值只检查一次。叶子节点还要求编码在全部未删除节点中唯一，且不存在未删除的子节点。
+     */
+    public Set<Object> validReferenceValues(TableAccess access, String column, Set<Object> values, boolean leaf) {
+        Set<Object> valid = new LinkedHashSet<>();
+        List<Object> candidates = new ArrayList<>(values);
+        // 叶子规则每个值需要三列，限制单条 SQL 的投影数和绑定参数数。
+        for (int start = 0; start < candidates.size(); start += 200) {
+            List<Object> batch = candidates.subList(start, Math.min(start + 200, candidates.size()));
+            String field = access.column(column);
+            SqlParts parts = normal(access);
+            parts.parameters.put("active", "1");
+            List<String> aggregates = new ArrayList<>();
+            List<Object> parameters = new ArrayList<>();
+            for (int i = 0; i < batch.size(); i++) {
+                Object parameter = access.jdbcParameter(column, batch.get(i));
+                parameters.add(parameter);
+                parts.parameters.put("value" + i, parameter);
+                String match = field + " = :value" + i;
+                aggregates.add("COUNT(CASE WHEN " + match + " AND " + access.column("STATUS")
+                        + " = :active THEN 1 END) AS " + access.quoteIdentifier("A" + i));
+                if (leaf) {
+                    aggregates.add("COUNT(CASE WHEN " + match + " THEN 1 END) AS " + access.quoteIdentifier("N" + i));
+                    aggregates.add("MAX(CASE WHEN " + match + " THEN " + access.column("ID")
+                            + " END) AS " + access.quoteIdentifier("I" + i));
+                }
+            }
+            parts.in(field, "candidates", parameters);
+            Map<String, Object> result = aggregateRow(access, aggregates, parts);
+            Map<Object, Long> nodes = new LinkedHashMap<>();
+            for (int i = 0; i < batch.size(); i++) {
+                // 普通引用要求恰好一条生效记录；叶子校验还要求所有未删除记录中只有一个候选节点。
+                if (requiredLong(result, "A" + i) != 1) continue;
+                if (!leaf) valid.add(batch.get(i));
+                else if (requiredLong(result, "N" + i) == 1) {
+                    nodes.put(batch.get(i), requiredLong(result, "I" + i));
+                }
+            }
+            // 一次查出仍有子节点的父级 ID，从候选集合剔除，剩下的才是叶子节点。
+            if (!nodes.isEmpty()) {
+                SqlParts children = normal(access);
+                Set<Long> leaves = new LinkedHashSet<>(nodes.values());
+                children.in(access.column("CATEGORY_ID"), "parents", leaves);
+                String sql = access.selectExpression("DISTINCT " + access.column("CATEGORY_ID")
+                        + " AS " + access.quoteIdentifier("PARENT_ID")) + children.sql;
+                for (Map<String, Object> child : access.query(sql, children.parameters)) {
+                    leaves.remove(requiredLong(child, "PARENT_ID"));
+                }
+                nodes.forEach((value, id) -> {
+                    if (leaves.contains(id)) valid.add(value);
+                });
+            }
+        }
+        return valid;
+    }
+
+    /**
+     * 读取聚合列中的计数或节点 ID。缺列或空值表示无法判定，不能当作零次命中。
+     */
+    private long requiredLong(Map<String, Object> row, String alias) {
+        if (row.get(alias) == null) throw new ServiceException("批量校验查询结果缺失");
+        return statisticCount(row.get(alias));
+    }
+
+    /**
+     * 一次查询返回所有候选值的聚合结果。行数或列数不符时中止校验，避免将缺失列误判为有效。
+     */
+    private Map<String, Object> aggregateRow(TableAccess access, List<String> expressions, SqlParts parts) {
+        String sql = access.selectExpression(String.join(", ", expressions)) + parts.sql;
+        List<Map<String, Object>> rows = access.query(sql, parts.parameters);
+        if (rows.size() != 1 || rows.get(0).size() != expressions.size()) {
+            throw new ServiceException("批量校验未返回有效聚合结果");
+        }
+        return rows.get(0);
+    }
+
+    /**
+     * 关联字段只能引用未删除且生效的正式记录。
+     */
     public long countActiveByColumn(Long datasourceId, String table, String column, Object value,
-            Map<String, String> mappings) {
+                                    Map<String, String> mappings) {
         TableAccess access = connections.forTable(datasourceId, table).withColumns(mappings);
         SqlParts parts = normal(access);
         parts.eq(access.column("STATUS"), "status", "1");
@@ -294,13 +475,33 @@ public class MasterDataQueryRepository {
         return access.count(access.select(Collections.singletonList("ID")) + parts.sql, parts.parameters);
     }
 
+    /**
+     * 按字段值至多读取两个主数据 ID，用于区分未命中、唯一命中和存在歧义。
+     */
     public List<Long> selectIdsByColumn(Long datasourceId, String table, String column, Object value, Map<String, String> mappings) {
         TableAccess access = connections.forTable(datasourceId, table).withColumns(mappings);
         SqlParts parts = normal(access);
         parts.eq(access.column(column), "value", access.jdbcParameter(column, value));
         return access.page(access.select(Collections.singletonList("ID")) + parts.sql
-                + " ORDER BY " + access.column("ID"), parts.parameters, 0, 2).stream()
+                        + " ORDER BY " + access.column("ID"), parts.parameters, 0, 2).stream()
                 .map(row -> new BigDecimal(row.get("ID").toString()).longValueExact()).collect(Collectors.toList());
+    }
+
+    /**
+     * 读取符合维护审批筛选条件的正式主数据 ID。
+     */
+    public Set<Long> selectApprovalRecordIds(Long datasourceId, String table, MasterDataQueryDTO condition,
+                                             String dataSource) {
+        try (RequestContext context = openRequest()) {
+            TableAccess access = context.forTable(datasourceId, table, condition.getColumnMappings());
+            SqlParts parts = where(access, condition);
+            if (dataSource != null) {
+                if (!access.contains("DATA_SOURCE")) return Collections.emptySet();
+                parts.eq(access.column("DATA_SOURCE"), "dataSource", dataSource);
+            }
+            return access.query(access.select(Collections.singletonList("ID")) + parts.sql, parts.parameters).stream()
+                    .map(row -> new BigDecimal(row.get("ID").toString()).longValueExact()).collect(Collectors.toSet());
+        }
     }
 
     public List<MasterDataTreeNodeDTO> selectTreeNodes(Long datasourceId, String table, String nameColumn, Map<String, String> mappings) {
@@ -308,6 +509,9 @@ public class MasterDataQueryRepository {
         return selectTreeNodes(access, nameColumn);
     }
 
+    /**
+     * 读取节点 ID、父级 ID 和显示名称。缺少 ID 或名称时拒绝组装不完整的分类树。
+     */
     public List<MasterDataTreeNodeDTO> selectTreeNodes(TableAccess access, String nameColumn) {
         SqlParts parts = normal(access);
         String order = access.contains("SORT_ORDER") ? access.column("SORT_ORDER") + ", " : "";
@@ -319,15 +523,18 @@ public class MasterDataQueryRepository {
             node.setMasterDataId(row.get("ID") == null ? null : row.get("ID").toString());
             node.setCategoryId(row.get("CATEGORY_ID") == null ? null : row.get("CATEGORY_ID").toString());
             node.setLabel(row.get("NODE_LABEL") == null ? null : row.get("NODE_LABEL").toString());
-            if (node.getMasterDataId() == null || node.getMasterDataId().isEmpty()) throw new ServiceException("分类节点缺少主数据ID");
+            if (node.getMasterDataId() == null || node.getMasterDataId().isEmpty())
+                throw new ServiceException("分类节点缺少主数据ID");
             if (node.getLabel() == null || node.getLabel().isEmpty()) throw new ServiceException("分类节点缺少名称");
             return node;
         }).collect(Collectors.toList());
     }
 
-    /** 有界读取完整分类数据；多读一条用于显式发现超限，禁止静默截断。 */
+    /**
+     * 有界读取完整分类数据；多读一条用于显式发现超限，禁止静默截断。
+     */
     public List<Map<String, Object>> selectClassificationNodes(Long datasourceId, String table,
-            Map<String, String> mappings, Collection<String> columns, int limit) {
+                                                               Map<String, String> mappings, Collection<String> columns, int limit) {
         try (RequestContext context = connections.openRequest()) {
             TableAccess access = context.forTable(datasourceId, table, mappings);
             SqlParts parts = normal(access);
@@ -337,9 +544,11 @@ public class MasterDataQueryRepository {
         }
     }
 
-    /** Reads bounded active records for relation-field dropdowns without loading list-only extensions. */
+    /**
+     * Reads bounded active records for relation-field dropdowns without loading list-only extensions.
+     */
     public List<Map<String, Object>> selectReferenceOptions(Long datasourceId, String table,
-            Map<String, String> mappings, String valueColumn, String labelColumn, int limit) {
+                                                            Map<String, String> mappings, String valueColumn, String labelColumn, int limit) {
         try (RequestContext context = connections.openRequest()) {
             TableAccess access = context.forTable(datasourceId, table, mappings);
             SqlParts parts = normal(access);
@@ -382,13 +591,21 @@ public class MasterDataQueryRepository {
     private static class SqlParts {
         final StringBuilder sql = new StringBuilder(" WHERE 1=1");
         final Map<String, Object> parameters = new LinkedHashMap<>();
+
         void eq(String column, String parameter, Object value) {
             sql.append(" AND ").append(column).append(value == null ? " IS NULL" : " = :" + parameter);
             if (value != null) parameters.put(parameter, value);
         }
+
+        /**
+         * null 表示不限范围，空集合表示没有命中项；非空集合每 500 项拆成一组。
+         */
         void in(String column, String parameter, Collection<?> values) {
             if (values == null) return;
-            if (values.isEmpty()) { sql.append(" AND 1=0"); return; }
+            if (values.isEmpty()) {
+                sql.append(" AND 1=0");
+                return;
+            }
             List<?> ids = new ArrayList<>(values);
             sql.append(" AND (");
             for (int offset = 0; offset < ids.size(); offset += 500) {

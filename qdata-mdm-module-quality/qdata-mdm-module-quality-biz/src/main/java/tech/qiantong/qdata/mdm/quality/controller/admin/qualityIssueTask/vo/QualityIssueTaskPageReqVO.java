@@ -81,7 +81,7 @@ public class QualityIssueTaskPageReqVO extends PageParam {
     @Schema(description = "优先级：1高、2中、3低")
     private Long priority;
 
-    @Schema(description = "整改任务状态：1待审批、2审批中、3已完成、4已取消、5处理中；", example = "")
+    @Schema(description = "整改任务状态：1待审批、2审批中、3已完成、4已取消、5处理中、6已驳回。", example = "")
     @Pattern(regexp = "[1-5]", message = "任务状态不正确")
     private String status;
 

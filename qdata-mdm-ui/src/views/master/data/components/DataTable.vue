@@ -37,6 +37,12 @@
       <span v-else>{{ displayCellValue(row[column.prop], column) }}</span>
     </template>
 
+    <template #authorityStatus="{ row, column_data: column }">
+      <dict-tag v-if="hasPendingMaintenance(row)" type="warning">变更中</dict-tag>
+      <dict-tag v-else-if="hasValue(row[column.prop])" :options="statusOptions" :value="row[column.prop]" />
+      <span v-else>-</span>
+    </template>
+
     <template #approvalStatus="{ row }">
       <slot v-if="isApprovalMode" name="approvalStatus" :row="row">
         <dict-tag v-if="hasValue(row.approvalStatus)"
@@ -56,6 +62,10 @@
         @keydown.space.stop.prevent="$emit('view', row)"
       >{{ row.requestName }}</span>
       <span v-else>-</span>
+    </template>
+
+    <template #masterDataIds="{ row }">
+      {{ row.masterDataIds?.join('、') || '-' }}
     </template>
 
     <template #requestNo="{ row }">
@@ -92,7 +102,7 @@
             link
             type="primary"
             icon="Edit"
-            :disabled="!canModify(row)"
+            :disabled="!canModifyRecord(row)"
             @click="$emit('modify', row)"
           >修改</el-button>
           <el-popover v-if="hasMoreActions" placement="bottom" :width="120" trigger="click"
@@ -107,7 +117,7 @@
                 link
                 type="primary"
                 icon="Plus"
-                :disabled="!canModify(row)"
+                :disabled="!canModifyRecord(row)"
                 @click="$emit('addChild', row)"
               >新增子级</el-button>
               <el-button
@@ -115,7 +125,7 @@
                 link
                 type="primary"
                 icon="DocumentCopy"
-                :disabled="!canCopy(row)"
+                :disabled="hasPendingMaintenance(row) && !isStatusChanging(row)"
                 @click="$emit('copy', row)"
               >复制</el-button>
               <el-button
@@ -124,7 +134,7 @@
                 link
                 type="primary"
                 :icon="action.icon"
-                :disabled="!canStatusAction(row, action.code)"
+                :disabled="!canLifecycleAction(row, action.code)"
                 @click="$emit('status', row, action.code)"
               >
                 {{ action.label }}
@@ -143,30 +153,13 @@ import { checkPermi } from '@/utils/permission'
 import { useDict } from '@/utils/dict'
 import { getDisplayTitle, handleTree, selectDictLabel } from '@/utils/anivia.js'
 import { CircleClose, FolderChecked, Lock, RefreshLeft, Unlock } from '@element-plus/icons-vue'
+import { canLifecycleAction, canModifyRecord, hasPendingMaintenance, isStatusChanging } from '../utils/maintenanceLifecycle'
 
 function getReferenceDisplayValue(value, column) {
   if (value === null || value === undefined || value === '') return value
   const label = column.valueLabels?.[String(value)]
     ?? column.referenceOptions?.find(option => String(option.value) === String(value))?.label
   return label === null || label === undefined || label === '' ? value : label
-}
-
-// 与后端 MasterLifecycleRules 保持一致，归档为终态。
-const LIFECYCLE_TRANSITIONS = {
-  '1': { FREEZE: '2', INVALIDATE: '3' },
-  '2': { UNFREEZE: '1', INVALIDATE: '3' },
-  '3': { RECOVER: '1', ARCHIVE: '4' }
-}
-
-function getLifecycleTarget(status, action) {
-  return Object.hasOwn(LIFECYCLE_TRANSITIONS, status) && Object.hasOwn(LIFECYCLE_TRANSITIONS[status], action)
-    ? LIFECYCLE_TRANSITIONS[status][action] : ''
-}
-
-function hasPendingMaintenance(row) {
-  if (!row.MASTER_APPROVAL_REQUEST_ID) return false
-  const approval = String(row.MASTER_APPROVAL_STATUS)
-  return approval === '0' || (approval === '1' && ['0', '1'].includes(String(row.MASTER_EXECUTE_STATUS)))
 }
 
 const tableRef = ref(null)
@@ -204,6 +197,7 @@ const tableColumns = computed(() => [
   ...displayColumns.value
     .map(column => {
       const prop = column.prop || column.field
+      const isAuthorityStatus = !isApprovalMode.value && column.businessField !== true && String(prop).toUpperCase() === 'STATUS'
       const date = dateConfig(column)
       const isIdColumn = String(prop).toUpperCase() === 'ID'
       const width = isIdColumn ? 60
@@ -219,6 +213,7 @@ const tableColumns = computed(() => [
         prop: creatorColumn ? undefined : prop,
         label: ['STATUS', 'MASTER_APPROVAL_STATUS', 'APPROVALSTATUS'].includes(String(prop).toUpperCase())
           ? '状态' : (column.label || column.name),
+        dict: isAuthorityStatus ? undefined : column.dict,
         list,
         width,
         minWidth: isIdColumn ? 60
@@ -229,7 +224,7 @@ const tableColumns = computed(() => [
         sortable: sortableColumn(column) ? 'custom' : false,
         sortableKey: sortableColumn(column) ? (column.sortableKey || prop) : undefined,
         showOverflowTooltip: column.showOverflowTooltip ?? { effect: 'light' },
-        slot: column.slot || (list || column.dict || date ? undefined : 'authorityValue')
+        slot: isAuthorityStatus ? 'authorityStatus' : column.slot || (list || column.dict || column.info || date ? undefined : 'authorityValue')
       }
     }),
     ...(hasRowActions.value ? [{
@@ -361,14 +356,6 @@ function defaultColumnWidth(column) {
   return undefined
 }
 
-function canModify(row) {
-  return String(row.STATUS) === '1' && !hasPendingMaintenance(row)
-}
-
-function canCopy(row) {
-  return !hasPendingMaintenance(row)
-}
-
 function selectable(row) {
   return !hasPendingMaintenance(row)
 }
@@ -388,9 +375,5 @@ function allStatusActions() {
     label: selectDictLabel(master_change_type.value || [], code) || code,
     icon: icons[code]
   }))
-}
-
-function canStatusAction(row, code) {
-  return !hasPendingMaintenance(row) && Boolean(getLifecycleTarget(row.STATUS, code))
 }
 </script>

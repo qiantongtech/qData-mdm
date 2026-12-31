@@ -26,6 +26,7 @@ package tech.qiantong.qdata.mdm.master.service.change.maintenance;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tech.qiantong.qdata.mdm.common.constant.HttpStatus;
 import tech.qiantong.qdata.mdm.common.exception.ServiceException;
 import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterFieldRespDTO;
 import tech.qiantong.qdata.mdm.master.api.instance.dto.MasterModelRespDTO;
@@ -65,24 +66,23 @@ public class CreateMasterStrategy implements MaintenanceStrategy {
         return plan.getResult().withRecordId(recordId);
     }
 
+    /** 草稿提交时复核新增字段和子模型。 */
+    public void validateDraft(MasterChangeRequestDO request, MasterChangeRequestItemDO item, MasterModelRespDTO model) {
+        validateCreateValues(request, item, model, true);
+        submodelService.planChanges(model, "CREATE", null, item.getProposedData(), request, null);
+    }
+
     @Override
     public MaintenanceWritePlan plan(MasterExecuteTaskDO task, MasterChangeRequestDO request,
             MasterChangeRequestItemDO item, MasterModelRespDTO model) {
         Long recordId = MaintenanceData.targetRecordId(item.getProposedData());
-        if (item.getMasterRecordId() != null) {
-            throw new ServiceException("新增申请不能指定已有主数据ID");
-        }
-        validator.validateApplicant(request.getApplicantId(), request.getChangeType());
-        Map<String, String> submittedValues = MaintenanceData.values(item.getProposedData());
-        validator.validateDataPermission(request.getApplicantId(), model, "CREATE", submittedValues.keySet());
-        validator.validateCategoryParent(model, submittedValues.get("CATEGORY_ID"));
+        Map<String, String> submittedValues = validateCreateValues(request, item, model, false);
         Map<String, Object> after = new LinkedHashMap<>(submittedValues);
-        Map<String, String> errors = validator.validate(model, submittedValues, null);
-        if (!errors.isEmpty()) {
-            throw new ServiceException("新增执行校验未通过：" + errors.values().iterator().next());
-        }
+        if (request.getSubmitTime() == null) throw new ServiceException("新增申请缺少提交时间");
+        Date writeDate = task.getWriteTime() == null ? request.getSubmitTime() : task.getWriteTime();
+        Timestamp writeTime = new Timestamp(writeDate.getTime());
         IMasterSubmodelService.WritePlan children = submodelService.planChanges(model, "CREATE", recordId,
-                item.getProposedData(), request);
+                item.getProposedData(), request, writeTime);
         if (!children.getWrites().isEmpty()) {
             after.put("submodelChanges", children.getAfter());
         }
@@ -109,13 +109,40 @@ public class CreateMasterStrategy implements MaintenanceStrategy {
         systemValue(model, values, "CREATED_BY_ID", String.valueOf(request.getApplicantId()));
         systemValue(model, values, "UPDATED_BY", request.getApplicantName());
         systemValue(model, values, "UPDATED_BY_ID", String.valueOf(request.getApplicantId()));
-        if (request.getSubmitTime() == null) throw new ServiceException("新增申请缺少提交时间");
-        Timestamp submitted = new Timestamp(request.getSubmitTime().getTime());
-        systemValue(model, values, "CREATED_TIME", submitted);
-        systemValue(model, values, "UPDATED_TIME", submitted);
+        systemValue(model, values, "CREATED_TIME", writeTime);
+        systemValue(model, values, "UPDATED_TIME", writeTime);
         RecordMutation mutation = RecordMutation.insert(item.getId(), recordId, values,
                 MaintenanceData.json(after), children.getWrites());
         return new MaintenanceWritePlan(new MaintenanceResult(recordId, Collections.emptyMap(), after, "0", "1"), mutation);
+    }
+
+    private Map<String, String> validateCreateValues(MasterChangeRequestDO request, MasterChangeRequestItemDO item,
+            MasterModelRespDTO model, boolean draft) {
+        if (item.getMasterRecordId() != null) {
+            throw new ServiceException("新增申请不能指定已有主数据ID");
+        }
+        if (!draft) {
+            validator.validateApplicant(request.getApplicantId(), request.getChangeType());
+        }
+        Map<String, String> values = MaintenanceData.values(item.getProposedData());
+        validator.validateDataPermission(request.getApplicantId(), model, "CREATE", values.keySet());
+        String parentId = values.get("CATEGORY_ID");
+        // 草稿优先提示字段错误，执行优先确认分类父级仍有效。
+        if (!draft) {
+            validator.validateCategoryParent(model, parentId);
+        }
+        Map<String, String> errors = validator.validate(model, values, null);
+        if (!errors.isEmpty()) {
+            String reason = errors.values().iterator().next();
+            if (draft) {
+                throw new ServiceException("新增申请校验未通过：" + reason, HttpStatus.WARN);
+            }
+            throw new ServiceException("新增执行校验未通过：" + reason);
+        }
+        if (draft) {
+            validator.validateCategoryParent(model, parentId);
+        }
+        return values;
     }
 
     private void systemValue(MasterModelRespDTO model, Map<String, Object> values, String key, Object value) {

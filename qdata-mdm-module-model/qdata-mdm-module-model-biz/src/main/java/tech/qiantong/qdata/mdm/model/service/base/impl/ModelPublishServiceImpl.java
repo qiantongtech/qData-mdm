@@ -806,7 +806,8 @@ public class ModelPublishServiceImpl implements IModelPublishService {
                     if (field.getLong("dictTypeId") != null) {
                         referenceIds.add(field.getLong("dictTypeId"));
                     }
-                    if (field.getLong("encodingVersionId") != null) {
+                    if ("AUTOMATIC".equalsIgnoreCase(field.getString("encodingMode"))
+                            && field.getLong("encodingVersionId") != null) {
                         encodingVersionIds.add(field.getLong("encodingVersionId"));
                     }
                 }
@@ -3661,7 +3662,8 @@ public class ModelPublishServiceImpl implements IModelPublishService {
                         modelFieldError(issues, path, "引用的参考数据集合不存在、已停用或已删除");
                     }
                 }
-                Long versionId = field.getLong("encodingVersionId");
+                Long versionId = "AUTOMATIC".equalsIgnoreCase(field.getString("encodingMode"))
+                        ? field.getLong("encodingVersionId") : null;
                 if (versionId != null) {
                     JSONObject version = find(context.getSnapshot().getEncodingSchemes(), "versions", versionId);
                     if (!available(version) || !Integer.valueOf(3).equals(version.getInteger("status"))) {

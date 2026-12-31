@@ -37,6 +37,11 @@
     <description>master 权威主数据模块业务实现</description>
 
     <dependencies>
+        <dependency>
+            <groupId>tech.qiantong</groupId>
+            <artifactId>qdata-mdm-module-flow-api</artifactId>
+            <version>${qdata-mdm.version}</version>
+        </dependency>
 <!--        <dependency>-->
 <!--            <groupId>tech.qiantong</groupId>-->
 <!--            <artifactId>qdata-mdm-module-auth-api</artifactId>-->

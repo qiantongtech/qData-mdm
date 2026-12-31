@@ -86,8 +86,8 @@ public class QualityIssueTaskRespVO implements Serializable {
     @Schema(description = "整改负责人用户ID", example = "")
     private Long assigneeId;
 
-    @Excel(name = "整改任务状态：1待审批、2审批中、3已完成、4已取消、5处理中；")
-    @Schema(description = "整改任务状态：1待审批、2审批中、3已完成、4已取消、5处理中；", example = "")
+    @Excel(name = "整改任务状态：1待审批、2审批中、3已完成、4已取消、5处理中、6已驳回。")
+    @Schema(description = "整改任务状态：1待审批、2审批中、3已完成、4已取消、5处理中、6已驳回。", example = "")
     private String status;
 
     @Excel(name = "整改说明")

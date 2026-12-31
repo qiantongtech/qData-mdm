@@ -24,6 +24,8 @@
 
 package tech.qiantong.qdata.mdm.merge.controller.admin.manage.vo;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import lombok.Data;
 
 import java.util.List;
@@ -52,6 +54,7 @@ public class MergePendingFieldRespVO {
     private String recommendedValue;
     private String finalValue;
     private String valueSourceType;
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long sourceVersionId;
     private Long survivorRuleId;
     private String survivorRuleName;

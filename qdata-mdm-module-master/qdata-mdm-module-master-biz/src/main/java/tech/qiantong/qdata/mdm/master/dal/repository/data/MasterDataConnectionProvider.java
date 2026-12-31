@@ -32,6 +32,7 @@ import tech.qiantong.qdata.mdm.common.database.DataSourceFactory;
 import tech.qiantong.qdata.mdm.common.database.datasource.SessionDataSourceFactoryBean;
 import tech.qiantong.qdata.mdm.common.database.DbDialect;
 import tech.qiantong.qdata.mdm.common.database.DbQuery;
+import tech.qiantong.qdata.mdm.common.database.constants.DbType;
 import tech.qiantong.qdata.mdm.common.database.constants.DbQueryProperty;
 import tech.qiantong.qdata.mdm.common.database.core.DbColumn;
 import tech.qiantong.qdata.mdm.common.database.utils.DatabaseUtil;
@@ -52,15 +53,19 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Pattern;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -379,12 +384,48 @@ public class MasterDataConnectionProvider implements DisposableBean {
          */
         public int updateByIdWithChildren(Map<String, Object> values, Long recordId, String expectedStatus,
                                           List<TableMutation> children) {
+            return writeAtomic(recordUpdate(values, recordId, expectedStatus), recordId, children);
+        }
+
+        /** 在锁定权威记录的同一个目标事务中复核原快照并写入主子数据。 */
+        public int updateByIdWithChildrenLocked(RecordMutation mutation, Consumer<Map<String, Object>> verifySnapshot) {
+            Long recordId = mutation.getRecordId();
+            if (recordId == null || recordId <= 0) throw new ServiceException("主数据ID格式无效");
+            SqlTemplate template = SqlTemplate.build(this, recordUpdate(
+                    mutation.getValues(), recordId, mutation.getExpectedStatus()));
+            return inTransaction(connection -> {
+                verifySnapshot.accept(selectRecordForUpdate(connection, recordId));
+                return writeUpdateWithChildren(connection, template, recordId, mutation.getChildren());
+            });
+        }
+
+        private Operation recordUpdate(Map<String, Object> values, Long recordId, String expectedStatus) {
             if (values == null || values.isEmpty()) throw new ServiceException("没有可更新的业务字段");
             Map<String, Object> conditions = new LinkedHashMap<>();
             conditions.put("ID", recordId);
             if (expectedStatus != null) conditions.put("STATUS", expectedStatus);
             if (contains("DEL_FLAG")) conditions.put("DEL_FLAG", false);
-            return writeAtomic(Operation.update(values, conditions), recordId, children);
+            return Operation.update(values, conditions);
+        }
+
+        private Map<String, Object> selectRecordForUpdate(Connection connection, Long recordId) throws SQLException {
+            DbType type = DbType.getDbType(target.property.getDbType());
+            boolean sqlServer = type == DbType.SQL_SERVER || type == DbType.SQL_SERVER2008;
+            boolean logicalDelete = contains("DEL_FLAG");
+            String sql = select(columns()) + (sqlServer ? " WITH (UPDLOCK, ROWLOCK)" : "")
+                    + " WHERE " + column("ID") + " = ?"
+                    + (logicalDelete ? " AND " + column("DEL_FLAG") + " = ?" : "")
+                    + (sqlServer ? "" : " FOR UPDATE");
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setLong(1, recordId);
+                if (logicalDelete) statement.setBoolean(2, false);
+                try (ResultSet rows = statement.executeQuery()) {
+                    if (!rows.next()) throw new ServiceException("主数据不存在或已删除");
+                    Map<String, Object> current = new ColumnMapRowMapper().mapRow(rows, 0);
+                    if (rows.next()) throw new ServiceException("主数据ID存在重复记录");
+                    return current;
+                }
+            }
         }
 
         /**
@@ -425,24 +466,53 @@ public class MasterDataConnectionProvider implements DisposableBean {
         private int writeAtomic(Operation operation, Long recordId, List<TableMutation> children) {
             if (recordId == null || recordId <= 0) throw new ServiceException("主数据ID格式无效");
             SqlTemplate template = SqlTemplate.build(this, operation);
-            return inTransaction(connection -> {
-                int updated = executeMutation(connection, template);
-                if (updated != 1) return updated;
-                for (TableMutation child : children) {
-                    if (executeChildMutation(connection, child, recordId) != 1)
-                        throw new ServiceException("子模型记录已变化或状态不允许操作，请刷新后重新提交");
-                }
-                return 1;
-            });
+            return inTransaction(connection -> writeUpdateWithChildren(connection, template, recordId, children));
+        }
+
+        private int writeUpdateWithChildren(Connection connection, SqlTemplate template, Long recordId,
+                List<TableMutation> children) throws SQLException {
+            int updated = executeMutation(connection, template);
+            if (updated != 1) return updated;
+            for (TableMutation child : children) {
+                if (executeChildMutation(connection, child, recordId) != 1)
+                    throw new ServiceException("子模型记录已变化或状态不允许操作，请刷新后重新提交");
+            }
+            return 1;
         }
 
         /**
          * 整个申请的主子新增、更新在同一个目标数据源事务中提交。
          */
         public Map<Long, Long> writeRecordsAtomically(List<RecordMutation> records) {
+            return inTransaction(connection -> writeRecords(connection, records));
+        }
+
+        /** 按 ID 顺序锁定所选记录，使用当前事务读取的快照生成整批写入计划。 */
+        public void writeRecordsAtomically(Collection<Long> recordIds,
+                Function<Map<Long, Map<String, Object>>, List<RecordMutation>> planLocked) {
+            if (recordIds.isEmpty() || recordIds.size() > 500) throw new ServiceException("批量执行参数无效");
+            inTransaction(connection -> {
+                Map<Long, Map<String, Object>> current = new LinkedHashMap<>();
+                for (Long recordId : new TreeSet<>(recordIds)) {
+                    try {
+                        current.put(recordId, selectRecordForUpdate(connection, recordId));
+                    } catch (ServiceException | SQLException ex) {
+                        throw new ServiceException("主数据ID " + recordId + " 无法锁定：" + ex.getMessage());
+                    }
+                }
+                List<RecordMutation> records = planLocked.apply(current);
+                if (!current.keySet().equals(records.stream().map(RecordMutation::getRecordId).collect(Collectors.toSet()))
+                        || records.stream().anyMatch(RecordMutation::isInsert)) {
+                    throw new ServiceException("写入计划与已锁定的主数据记录不一致");
+                }
+                return writeRecords(connection, records);
+            });
+        }
+
+        private Map<Long, Long> writeRecords(Connection connection, List<RecordMutation> records) {
             if (records == null || records.isEmpty() || records.size() > 500)
                 throw new ServiceException("批量执行参数无效");
-            List<SqlTemplate> mainTemplates = new java.util.ArrayList<>();
+            List<SqlTemplate> mainTemplates = new ArrayList<>();
             Set<Long> recordIds = new java.util.HashSet<>();
             Set<Long> itemIds = new java.util.HashSet<>();
             for (RecordMutation record : records) {
@@ -457,37 +527,32 @@ public class MasterDataConnectionProvider implements DisposableBean {
                         throw new ServiceException("新增主数据ID与申请预分配ID不一致");
                     mainTemplates.add(SqlTemplate.build(this, Operation.insert(record.getValues())));
                 } else {
-                    Map<String, Object> conditions = new LinkedHashMap<>();
-                    conditions.put("ID", record.getRecordId());
-                    conditions.put("STATUS", record.getExpectedStatus());
-                    if (contains("DEL_FLAG")) conditions.put("DEL_FLAG", false);
-                    mainTemplates.add(SqlTemplate.build(this, Operation.update(record.getValues(), conditions)));
+                    mainTemplates.add(SqlTemplate.build(this,
+                            recordUpdate(record.getValues(), record.getRecordId(), record.getExpectedStatus())));
                 }
                 for (TableMutation child : record.getChildren()) if (child.getTableName() == null
                         || !TABLE.matcher(child.getTableName()).matches()) throw new ServiceException("子模型物理表名无效");
             }
-            return inTransaction(connection -> {
-                Map<Long, Long> generatedIds = new LinkedHashMap<>();
-                for (int index = 0; index < records.size(); index++) {
-                    RecordMutation record = records.get(index);
-                    try {
-                        Long actualRecordId = record.getRecordId();
-                        if (record.isInsert() && actualRecordId == null) {
-                            actualRecordId = executeGeneratedInsert(connection, this, mainTemplates.get(index));
-                        } else if (executeMutation(connection, mainTemplates.get(index)) != 1) {
-                            throw new ServiceException("记录已删除或状态已变化");
-                        }
-                        for (TableMutation child : record.getChildren()) {
-                            if (executeChildMutation(connection, child, actualRecordId) != 1)
-                                throw new ServiceException("记录已删除、状态或主子归属已变化");
-                        }
-                        if (record.isInsert()) generatedIds.put(record.getRequestItemId(), actualRecordId);
-                    } catch (Exception ex) {
-                        throw new ServiceException("记录 " + record.getRecordId() + " 执行失败：" + ex.getMessage());
+            Map<Long, Long> generatedIds = new LinkedHashMap<>();
+            for (int index = 0; index < records.size(); index++) {
+                RecordMutation record = records.get(index);
+                try {
+                    Long actualRecordId = record.getRecordId();
+                    if (record.isInsert() && actualRecordId == null) {
+                        actualRecordId = executeGeneratedInsert(connection, this, mainTemplates.get(index));
+                    } else if (executeMutation(connection, mainTemplates.get(index)) != 1) {
+                        throw new ServiceException("记录已删除或状态已变化");
                     }
+                    for (TableMutation child : record.getChildren()) {
+                        if (executeChildMutation(connection, child, actualRecordId) != 1)
+                            throw new ServiceException("记录已删除、状态或主子归属已变化");
+                    }
+                    if (record.isInsert()) generatedIds.put(record.getRequestItemId(), actualRecordId);
+                } catch (Exception ex) {
+                    throw new ServiceException("记录 " + record.getRecordId() + " 执行失败：" + ex.getMessage());
                 }
-                return generatedIds;
-            });
+            }
+            return generatedIds;
         }
 
         private int executeChildMutation(Connection connection, TableMutation child, Long mainRecordId) throws SQLException {

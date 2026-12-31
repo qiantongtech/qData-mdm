@@ -98,9 +98,10 @@
         ORDER BY ITEM_NO ASC, ID ASC
     </select>
 
-    <!-- 一页申请的有效明细，用于批量构造目标摘要。 -->
+    <!-- 一页申请的有效明细，用于批量构造目标摘要及主数据 ID 列表。 -->
     <select id="selectItemsForRequests" resultMap="ItemQueryResult">
-        SELECT REQUEST_ID, CHANGE_TYPE, BEFORE_STATUS, TARGET_STATUS,
+        SELECT REQUEST_ID, COALESCE(MASTER_RECORD_ID, RESULT_MASTER_RECORD_ID) AS RECORD_ID,
+               CHANGE_TYPE, BEFORE_STATUS, TARGET_STATUS,
                CURRENT_VERSION_NO, TARGET_VERSION_NO
         FROM MASTER_CHANGE_REQUEST_ITEM
         WHERE REQUEST_ID IN
